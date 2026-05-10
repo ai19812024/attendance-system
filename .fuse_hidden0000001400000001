@@ -1,0 +1,28 @@
+2026-05-07 22:21:33,096 [INFO] Database file: /sessions/kind-funny-knuth/mnt/attendance-system/attendance_system.xlsx
+2026-05-07 22:21:33,098 [INFO] QR codes: /sessions/kind-funny-knuth/mnt/attendance-system/static/qrcodes
+ * Serving Flask app 'app'
+ * Debug mode: off
+2026-05-07 22:21:33,121 [INFO] [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on http://127.0.0.1:5051
+2026-05-07 22:21:33,124 [INFO] [33mPress CTRL+C to quit[0m
+2026-05-07 22:21:37,303 [INFO] 127.0.0.1 - - [07/May/2026 22:21:37] "GET /healthz HTTP/1.1" 200 -
+2026-05-07 22:21:54,089 [INFO] 127.0.0.1 - - [07/May/2026 22:21:54] "GET /admin HTTP/1.1" 200 -
+2026-05-07 22:21:54,128 [INFO] 127.0.0.1 - - [07/May/2026 22:21:54] "[32mPOST /admin/add HTTP/1.1[0m" 302 -
+2026-05-07 22:21:54,134 [INFO] 127.0.0.1 - - [07/May/2026 22:21:54] "[31m[1mPOST /admin HTTP/1.1[0m" 405 -
+2026-05-07 22:21:54,184 [INFO] 127.0.0.1 - - [07/May/2026 22:21:54] "[32mPOST /admin/add HTTP/1.1[0m" 302 -
+2026-05-07 22:21:54,192 [INFO] 127.0.0.1 - - [07/May/2026 22:21:54] "[31m[1mPOST /admin HTTP/1.1[0m" 405 -
+2026-05-07 22:21:54,230 [INFO] 127.0.0.1 - - [07/May/2026 22:21:54] "[32mPOST /admin/add HTTP/1.1[0m" 302 -
+2026-05-07 22:21:54,233 [INFO] 127.0.0.1 - - [07/May/2026 22:21:54] "[31m[1mPOST /admin HTTP/1.1[0m" 405 -
+2026-05-07 22:21:54,278 [INFO] 127.0.0.1 - - [07/May/2026 22:21:54] "[32mPOST /admin/add HTTP/1.1[0m" 302 -
+2026-05-07 22:21:54,282 [INFO] 127.0.0.1 - - [07/May/2026 22:21:54] "[31m[1mPOST /admin HTTP/1.1[0m" 405 -
+2026-05-07 22:22:49,198 [INFO] 127.0.0.1 - - [07/May/2026 22:22:49] "GET /admin HTTP/1.1" 200 -
+2026-05-07 22:22:49,456 [INFO] 127.0.0.1 - - [07/May/2026 22:22:49] "[32mPOST /admin/add HTTP/1.1[0m" 302 -
+2026-05-07 22:22:49,490 [INFO] 127.0.0.1 - - [07/May/2026 22:22:49] "GET /admin HTTP/1.1" 200 -
+2026-05-07 22:22:49,588 [INFO] 127.0.0.1 - - [07/May/2026 22:22:49] "[32mPOST /admin/add HTTP/1.1[0m" 302 -
+2026-05-07 22:22:49,599 [INFO] 127.0.0.1 - - [07/May/2026 22:22:49] "GET /admin HTTP/1.1" 200 -
+2026-05-07 22:22:49,656 [INFO] 127.0.0.1 - - [07/May/2026 22:22:49] "[32mPOST /admin/add HTTP/1.1[0m" 302 -
+2026-05-07 22:22:49,671 [INFO] 127.0.0.1 - - [07/May/2026 22:22:49] "GET /admin HTTP/1.1" 200 -
+2026-05-07 22:22:49,751 [INFO] 127.0.0.1 - - [07/May/2026 22:22:49] "[32mPOST /admin/add HTTP/1.1[0m" 302 -
+2026-05-07 22:22:49,762 [INFO] 127.0.0.1 - - [07/May/2026 22:22:49] "GET /admin HTTP/1.1" 200 -
+2026-05-07 22:22:49,917 [INFO] 127.0.0.1 - - [07/May/2026 22:22:49] "[32mPOST /admin/add HTTP/1.1[0m" 302 -
+2026-05-07 22:22:49,941 [INFO] 127.0.0.1 - - [07/May/2026 22:22:49] "GET /admin HTTP/1.1" 200 -

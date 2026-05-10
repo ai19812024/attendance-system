@@ -1,0 +1,456 @@
+{% extends "base.html" %}
+
+{% block title %}Reports &middot; Smart Attendance System{% endblock %}
+
+{% block content %}
+
+<ul class="nav nav-tabs mb-4">
+    <li class="nav-item">
+        <a class="nav-link {% if tab == 'attendance' %}active{% endif %}"
+           href="{{ url_for('reports_page') }}">Attendance</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if tab == 'birthdays' %}active{% endif %}"
+           href="{{ url_for('reports_birthdays') }}">Birthdays</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if tab == 'whatsapp' %}active{% endif %}"
+           href="{{ url_for('whatsapp_page') }}">WhatsApp</a>
+    </li>
+</ul>
+
+{% if tab == 'attendance' %}
+    {# ----------------- ATTENDANCE TAB ----------------- #}
+    <form method="GET"
+          action="{{ url_for('reports_page') }}"
+          class="card shadow-sm border-0 mb-4">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label">From</label>
+                    <input type="date"
+                           class="form-control"
+                           name="date_from"
+                           value="{{ filters.date_from.isoformat() }}"
+                           required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">To</label>
+                    <input type="date"
+                           class="form-control"
+                           name="date_to"
+                           value="{{ filters.date_to.isoformat() }}"
+                           required>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Class</label>
+                    <select name="class_filter" class="form-select">
+                        <option value="">All classes</option>
+                        {% for c in classes %}
+                            <option value="{{ c }}"
+                                    {% if filters.class_filter == c %}selected{% endif %}>
+                                {{ c }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Student ID</label>
+                    <input type="text"
+                           name="student_id"
+                           class="form-control"
+                           value="{{ filters.student_id or '' }}"
+                           pattern="[A-Za-z0-9_\-]{1,32}"
+                           placeholder="optional">
+                </div>
+            </div>
+            <div class="d-flex gap-2 mt-3">
+                <button type="submit" class="btn btn-primary">Apply Filters</button>
+                <a class="btn btn-outline-success"
+                   href="{{ url_for('reports_export',
+                                    date_from=filters.date_from.isoformat(),
+                                    date_to=filters.date_to.isoformat(),
+                                    class_filter=filters.class_filter or '',
+                                    student_id=filters.student_id or '') }}">
+                    Export to Excel
+                </a>
+            </div>
+        </div>
+    </form>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body text-center">
+                    <div class="text-muted small">Total scans</div>
+                    <div class="h3 m-0 text-primary">{{ summary.total }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body text-center">
+                    <div class="text-muted small">Unique students</div>
+                    <div class="h3 m-0 text-primary">{{ summary.unique_students }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body text-center">
+                    <div class="text-muted small">Classes</div>
+                    <div class="h3 m-0 text-primary">{{ summary.unique_classes }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card border-0 shadow-sm">
+                <div class="card-body text-center">
+                    <div class="text-muted small">Days</div>
+                    <div class="h3 m-0 text-primary">{{ summary.unique_dates }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if truncated %}
+    <div class="alert alert-warning">
+        Showing first {{ max_html_rows }} rows. Refine your filters or use
+        Export for the full set.
+    </div>
+    {% endif %}
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body p-0">
+            {% if rows %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Date</th>
+                            <th>Time</th>
+                            <th>StudentID</th>
+                            <th>Name</th>
+                            <th>Class</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr>
+                            <td>{{ r.Date }}</td>
+                            <td>{{ r.Time }}</td>
+                            <td><code>{{ r.StudentID }}</code></td>
+                            <td>{{ r.Name }}</td>
+                            <td>{{ r.Class }}</td>
+                            <td>
+                                <span class="badge bg-success">
+                                    {{ r.Status }}
+                                </span>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center text-muted py-5">
+                No attendance rows match these filters.
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+{% else %}
+    {# ----------------- BIRTHDAYS TAB ----------------- #}
+    <form method="GET"
+          action="{{ url_for('reports_birthdays') }}"
+          class="card shadow-sm border-0 mb-4">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label">Birth month</label>
+                    <select name="month" class="form-select">
+                        {% for m in range(1, 13) %}
+                            {% set mname =
+                                ['January','February','March','April',
+                                 'May','June','July','August',
+                                 'September','October','November','December'][m-1] %}
+                            <option value="{{ m }}"
+                                    {% if month == m %}selected{% endif %}>
+                                {{ mname }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="d-flex gap-2 mt-3 flex-wrap">
+                <button type="submit" class="btn btn-primary">Apply</button>
+                <a class="btn btn-outline-success"
+                   href="{{ url_for('reports_birthdays_export', month=month) }}">
+                    Export to Excel
+                </a>
+                <a class="btn btn-outline-warning"
+                   href="{{ url_for('reports_birthdays_cards', month=month) }}">
+                    Download Cards (.zip)
+                </a>
+            </div>
+        </div>
+    </form>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center">
+            <h5 class="mb-0 text-primary">Birthdays in {{ month_name }}</h5>
+            <span class="badge bg-secondary">{{ rows|length }}</span>
+        </div>
+        <div class="card-body p-0">
+            {% if rows %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>DOB</th>
+                            <th>StudentID</th>
+                            <th>Name</th>
+                            <th>Class</th>
+                            <th>Parent</th>
+                            <th>Phone</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in rows %}
+                        <tr>
+                            <td>{{ r.DateOfBirth }}</td>
+                            <td><code>{{ r.StudentID }}</code></td>
+                            <td>{{ r.Name }}</td>
+                            <td>{{ r.Class }}</td>
+                            <td>{{ r.ParentName }}</td>
+                            <td>{{ r.Phone }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center text-muted py-5">
+                No birthdays in {{ month_name }}.
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+{% elif tab == 'whatsapp' %}
+    {# --------- WHATSAPP TAB --------- #}
+    <div class="alert alert-warning">
+        <strong>Heads-up — groups are not supported.</strong>
+        The official Meta WhatsApp Cloud API can only send to individual
+        phone numbers. Birthday wishes are delivered as 1:1 template
+        messages to each student's parent phone, not to a WhatsApp group.
+    </div>
+
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-light d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">Configuration</h5>
+            {% if wa_config and wa_config.configured %}
+                <span class="badge bg-success">Configured</span>
+            {% else %}
+                <span class="badge bg-secondary">Not configured</span>
+            {% endif %}
+        </div>
+        <div class="card-body">
+            {% if wa_config %}
+            <dl class="row mb-0 small">
+                <dt class="col-sm-4">API version</dt>
+                <dd class="col-sm-8"><code>{{ wa_config.api_version }}</code></dd>
+                <dt class="col-sm-4">Phone Number ID</dt>
+                <dd class="col-sm-8"><code>{{ wa_config.phone_number_id }}</code></dd>
+                <dt class="col-sm-4">Template name</dt>
+                <dd class="col-sm-8"><code>{{ wa_config.template_birthday }}</code>
+                    &middot; lang <code>{{ wa_config.template_lang }}</code></dd>
+                <dt class="col-sm-4">Token</dt>
+                <dd class="col-sm-8">
+                    {% if wa_config.token_set %}
+                        <code>{{ wa_config.token_preview }}</code>
+                    {% else %}
+                        <span class="text-danger">not set</span>
+                    {% endif %}
+                </dd>
+            </dl>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-light">
+            <h5 class="mb-0">Connection Test</h5>
+        </div>
+        <div class="card-body">
+            <p class="text-muted small mb-2">
+                Verifies your token + phone number ID without sending any
+                message (calls <code>GET /{phone_number_id}</code>).
+            </p>
+            <form method="POST" action="{{ url_for('whatsapp_test') }}" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn btn-outline-primary">Test Connection</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-light">
+            <h5 class="mb-0">Send Birthday Messages (1:1 to parents)</h5>
+        </div>
+        <div class="card-body">
+            <form method="POST"
+                  action="{{ url_for('whatsapp_send_batch') }}"
+                  onsubmit="return confirm('Send birthday template to {{ recipient_count }} parent(s) now?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-6">
+                        <label class="form-label">Birth month</label>
+                        <select name="month" class="form-select">
+                            {% for m in range(1, 13) %}
+                                {% set mname =
+                                    ['January','February','March','April',
+                                     'May','June','July','August',
+                                     'September','October','November','December'][m-1] %}
+                                <option value="{{ m }}"
+                                        {% if month == m %}selected{% endif %}>
+                                    {{ mname }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="text-muted small">Recipients with a DOB in this month</div>
+                        <div class="h4 m-0">{{ recipient_count }}</div>
+                    </div>
+                </div>
+
+                <button type="submit"
+                        class="btn btn-success mt-3"
+                        {% if not wa_config or not wa_config.configured or recipient_count == 0 %}disabled{% endif %}>
+                    Send to {{ recipient_count }} parent(s)
+                </button>
+                {% if not wa_config or not wa_config.configured %}
+                    <div class="form-text text-danger">
+                        Set the env vars below and restart the server before sending.
+                    </div>
+                {% endif %}
+            </form>
+        </div>
+    </div>
+
+    {% if last_send %}
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-light">
+            <h5 class="mb-0">Last send</h5>
+        </div>
+        <div class="card-body">
+            <p class="mb-2 small">
+                Month {{ last_send.month }} ·
+                sent <strong>{{ last_send.sent }}</strong>,
+                failed <strong>{{ last_send.failed }}</strong>,
+                skipped invalid phones <strong>{{ last_send.skipped_invalid_phone }}</strong>{% if last_send.rate_limited %},
+                <span class="text-danger">rate-limited</span>{% endif %}.
+            </p>
+            {% if last_send.results %}
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead><tr>
+                        <th>Phone</th>
+                        <th>Student</th>
+                        <th>Status</th>
+                    </tr></thead>
+                    <tbody>
+                    {% for r in last_send.results %}
+                        <tr>
+                            <td><code>{{ r.phone }}</code></td>
+                            <td>{{ r.student }}</td>
+                            <td>
+                                {% if r.ok %}
+                                    <span class="badge bg-success">sent</span>
+                                {% else %}
+                                    <span class="badge bg-danger" title="{{ r.error }}">failed</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-light">
+            <h5 class="mb-0">📋 Setup Instructions</h5>
+        </div>
+        <div class="card-body">
+            <h6>Step 1: Create Meta Business Account</h6>
+            <ul>
+                <li>Go to <a href="https://business.facebook.com" target="_blank">business.facebook.com</a></li>
+                <li>Sign up with your email address and verify email</li>
+            </ul>
+
+            <h6 class="mt-3">Step 2: Create WhatsApp Business App</h6>
+            <ul>
+                <li>In Meta Business Manager, go to <strong>Apps</strong></li>
+                <li>Click <strong>Create App</strong> and choose <strong>Business</strong> type</li>
+                <li>Add <strong>WhatsApp</strong> product to your app</li>
+            </ul>
+
+            <h6 class="mt-3">Step 3: Get API Credentials</h6>
+            <ul>
+                <li>Navigate to <strong>WhatsApp → Getting Started</strong></li>
+                <li>Select <strong>Cloud API</strong></li>
+                <li>Add/select a phone number (sandbox number fine initially)</li>
+                <li>Copy <code>Access Token</code> and <code>Phone Number ID</code></li>
+            </ul>
+
+            <h6 class="mt-3">Step 4: Set Environment Variables</h6>
+            <p>Set these in your system environment, <code>.env</code>, or server config:</p>
+            <pre class="bg-light p-3 rounded"><code>WHATSAPP_API_TOKEN=your_token
+WHATSAPP_PHONE_NUMBER_ID=your_id
+WHATSAPP_GROUP_ID=your_group_id
+WHATSAPP_API_VERSION=v19.0</code></pre>
+
+            <h6 class="mt-3">Step 5: Create WhatsApp Group</h6>
+            <ul>
+                <li>Create a WhatsApp group on your business phone</li>
+                <li>Add the phone associated with your business account</li>
+                <li>Note the group chat ID for the environment variable</li>
+            </ul>
+
+            <h6 class="mt-3">Step 6: Whitelist Test Numbers (Sandbox)</h6>
+            <ul>
+                <li>In sandbox, only whitelisted numbers receive messages</li>
+                <li>Go to <strong>WhatsApp → Getting Started</strong></li>
+                <li>Add test phone numbers under <strong>Manage test numbers</strong></li>
+            </ul>
+
+            <h6 class="mt-3">Step 7: Production Setup (Optional)</h6>
+            <ul>
+                <li>Request production access in Meta Business Manager</li>
+                <li>Submit business verification</li>
+                <li>All numbers can then receive messages</li>
+            </ul>
+
+            <div class="alert alert-warning mt-4">
+                <strong>⚠️ Security Best Practices:</strong>
+                <ul class="mb-0 mt-2">
+                    <li>Never commit <code>WHATSAPP_API_TOKEN</code> to git</li>
+                    <li>Use HTTPS in production</li>
+                    <li>Rotate tokens regularly</li>
+                    <li>Respect rate limits (80 msgs/sec per business account)</li>
+                    <li>Test with small batches first</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+{% endif %}
+
+{% endblock %}

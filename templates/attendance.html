@@ -1,0 +1,268 @@
+{% extends "base.html" %}
+
+{% block title %}Attendance &middot; Smart Attendance System{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+
+    <!-- Scanner panel -->
+    <div class="col-lg-5">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white">
+                <h5 class="mb-0 text-primary">Scan QR Code</h5>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small mb-3">
+                    Click the box and scan a student's QR code. The
+                    cursor stays focused automatically.
+                </p>
+
+                <form id="scan-form" autocomplete="off" novalidate>
+                    <div class="input-group input-group-lg">
+                        <span class="input-group-text">QR</span>
+                        <input type="text"
+                               id="scan-input"
+                               name="StudentID"
+                               class="form-control form-control-lg"
+                               maxlength="64"
+                               required
+                               autofocus
+                               placeholder="Scan or type StudentID…"
+                               aria-label="Scanner input">
+                    </div>
+                </form>
+
+                <div id="scan-status" class="mt-4"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Today's attendance -->
+    <div class="col-lg-7">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 text-primary">Today's Attendance</h5>
+                <span class="badge bg-secondary" id="count-badge">
+                    {{ today|length }}
+                </span>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Time</th>
+                                <th>ID</th>
+                                <th>Name</th>
+                                <th>Class</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="today-tbody">
+                            {% if today %}
+                                {% for r in today|reverse %}
+                                <tr>
+                                    <td>{{ r.Time }}</td>
+                                    <td><code>{{ r.StudentID }}</code></td>
+                                    <td>{{ r.Name }}</td>
+                                    <td>{{ r.Class }}</td>
+                                    <td>
+                                        <span class="badge bg-success">
+                                            {{ r.Status }}
+                                        </span>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            {% else %}
+                                <tr id="empty-row">
+                                    <td colspan="5"
+                                        class="text-center text-muted py-4">
+                                        No scans yet today.
+                                    </td>
+                                </tr>
+                            {% endif %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- Toast container -->
+<div class="toast-container position-fixed top-0 end-0 p-3"
+     id="toast-container"
+     style="z-index: 1080;"></div>
+
+<script>
+(() => {
+    "use strict";
+
+    const CSRF_TOKEN = "{{ csrf_token }}";
+    const SCAN_URL = "{{ url_for('attendance_scan') }}";
+    const TODAY_URL = "{{ url_for('attendance_today_json') }}";
+
+    const input = document.getElementById("scan-input");
+    const statusBox = document.getElementById("scan-status");
+    const tbody = document.getElementById("today-tbody");
+    const countBadge = document.getElementById("count-badge");
+    const toastContainer = document.getElementById("toast-container");
+
+    // Keep the input auto-focused so a scanner (keyboard emulator) always
+    // delivers its keystrokes here. Refocus on any blur, but skip if the
+    // user is interacting with the navbar collapse toggle, etc.
+    function refocus() {
+        if (document.activeElement !== input) {
+            input.focus();
+        }
+    }
+    setInterval(refocus, 800);
+    document.addEventListener("click", refocus);
+
+    // --- HTML escape helper (defense in depth even though server validates) ---
+    function esc(s) {
+        return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;",
+            '"': "&quot;", "'": "&#39;",
+        }[c]));
+    }
+
+    // --- Bootstrap toast ----------------------------------------------------
+    function toast(category, message) {
+        const colorMap = {
+            present:   "success",
+            duplicate: "warning",
+            unknown:   "danger",
+            error:     "danger",
+        };
+        const color = colorMap[category] || "secondary";
+
+        const el = document.createElement("div");
+        el.className =
+            `toast align-items-center text-bg-${color} border-0 show`;
+        el.setAttribute("role", "alert");
+        el.setAttribute("aria-live", "assertive");
+        el.setAttribute("aria-atomic", "true");
+        el.innerHTML = `
+            <div class="d-flex">
+                <div class="toast-body">${esc(message)}</div>
+                <button type="button"
+                        class="btn-close btn-close-white me-2 m-auto"
+                        data-bs-dismiss="toast"
+                        aria-label="Close"></button>
+            </div>`;
+        toastContainer.appendChild(el);
+
+        const t = bootstrap.Toast.getOrCreateInstance(el, { delay: 3500 });
+        t.show();
+        el.addEventListener("hidden.bs.toast", () => el.remove());
+    }
+
+    // --- In-page status line (persistent, shows last scan) ------------------
+    function setStatus(category, message) {
+        const colorMap = {
+            present:   "success",
+            duplicate: "warning",
+            unknown:   "danger",
+            error:     "danger",
+        };
+        const color = colorMap[category] || "secondary";
+        statusBox.innerHTML = `
+            <div class="alert alert-${color} mb-0" role="status">
+                ${esc(message)}
+            </div>`;
+    }
+
+    // --- Refresh today's table from server (fresh, no client-side state) ----
+    async function refreshToday() {
+        try {
+            const r = await fetch(TODAY_URL, { credentials: "same-origin" });
+            if (!r.ok) return;
+            const data = await r.json();
+            renderRows(data.rows || []);
+        } catch (e) {
+            // Silent — next scan will retry.
+        }
+    }
+
+    function renderRows(rows) {
+        countBadge.textContent = rows.length;
+        if (rows.length === 0) {
+            tbody.innerHTML = `
+                <tr><td colspan="5"
+                        class="text-center text-muted py-4">
+                    No scans yet today.
+                </td></tr>`;
+            return;
+        }
+        // Newest last from server → render reversed.
+        const html = rows.slice().reverse().map((r) => `
+            <tr>
+                <td>${esc(r.Time)}</td>
+                <td><code>${esc(r.StudentID)}</code></td>
+                <td>${esc(r.Name)}</td>
+                <td>${esc(r.Class)}</td>
+                <td><span class="badge bg-success">${esc(r.Status)}</span></td>
+            </tr>`).join("");
+        tbody.innerHTML = html;
+    }
+
+    // --- Submit scan --------------------------------------------------------
+    let inFlight = false;
+
+    async function submitScan(rawId) {
+        if (inFlight) return;            // ignore overlapping scans
+        const value = (rawId || "").trim();
+        if (!value) return;
+
+        inFlight = true;
+        try {
+            const r = await fetch(SCAN_URL, {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRF-Token": CSRF_TOKEN,
+                    "Accept": "application/json",
+                },
+                body: JSON.stringify({ StudentID: value }),
+            });
+
+            let data;
+            try {
+                data = await r.json();
+            } catch (_) {
+                data = { status: "error", message: "Bad server response." };
+            }
+
+            const cat = data.status || "error";
+            const msg = data.message || "Unknown response.";
+            toast(cat, msg);
+            setStatus(cat, msg);
+
+            if (cat === "present") {
+                await refreshToday();
+            }
+        } catch (e) {
+            toast("error", "Network error. Check the server.");
+            setStatus("error", "Network error.");
+        } finally {
+            input.value = "";
+            inFlight = false;
+            refocus();
+        }
+    }
+
+    // Scanner devices type fast and emit Enter at the end. Submit on Enter.
+    input.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+            ev.preventDefault();
+            submitScan(input.value);
+        }
+    });
+
+    refocus();
+})();
+</script>
+{% endblock %}

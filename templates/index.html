@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block title %}Home &middot; Smart Attendance System{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+
+        <div class="text-center mb-5">
+            <h1 class="display-5 fw-bold text-primary mb-2">
+                Smart Attendance System
+            </h1>
+            <p class="lead text-muted mb-0">
+                QR-based attendance tracking for your school or class.
+            </p>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-md-4">
+                <div class="card h-100 shadow-sm border-0">
+                    <div class="card-body text-center">
+                        <h5 class="card-title text-primary">Admin</h5>
+                        <p class="card-text text-muted small">
+                            Add students and generate QR codes.
+                        </p>
+                        <a class="btn btn-primary btn-sm"
+                           href="{{ url_for('admin') }}">Open Admin</a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card h-100 shadow-sm border-0">
+                    <div class="card-body text-center">
+                        <h5 class="card-title text-primary">Attendance</h5>
+                        <p class="card-text text-muted small">
+                            Scan QR codes to mark attendance.
+                        </p>
+                        <a class="btn btn-primary btn-sm"
+                           href="{{ url_for('attendance_page') }}">Open Scanner</a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-4">
+                <div class="card h-100 shadow-sm border-0">
+                    <div class="card-body text-center">
+                        <h5 class="card-title text-primary">Reports</h5>
+                        <p class="card-text text-muted small">
+                            View and export attendance + birthdays.
+                        </p>
+                        <a class="btn btn-primary btn-sm"
+                           href="{{ url_for('reports_page') }}">Open Reports</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="alert alert-success mt-5 d-flex align-items-center" role="alert">
+            <div>
+                <strong>Phase 1 ready.</strong>
+                Database file <code>{{ db_path }}</code> is initialized and the
+                server is running.
+            </div>
+        </div>
+
+    </div>
+</div>
+{% endblock %}

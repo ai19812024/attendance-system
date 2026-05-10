@@ -1,0 +1,18 @@
+# Smart Attendance System dependencies
+# Loose lower bounds let pip pick a wheel for any modern Python (3.10–3.13+)
+# and pull in the latest patch-level security fixes.
+
+# --- Core (needed from Phase 1) ---------------------------------------------
+Flask>=3.0,<4.0
+openpyxl>=3.1,<4.0
+
+# --- Phase 2 (QR code generation) -------------------------------------------
+# qrcode[pil] pulls in Pillow, which Phase 4a also reuses for the
+# birthday-card image generator. No separate Pillow line needed.
+qrcode[pil]>=7.4,<9.0
+
+# --- Phase 4b (WhatsApp Cloud API client) -----------------------------------
+requests>=2.31,<3.0
+
+# --- Phase 4b (WhatsApp integration) ----------------------------------------
+requests>=2.31,<3.0  # For Meta Cloud API calls

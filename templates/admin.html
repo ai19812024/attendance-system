@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+
+{% block title %}Admin &middot; Smart Attendance System{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+
+    <!-- Add Student form -->
+    <div class="col-lg-4">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white">
+                <h5 class="mb-0 text-primary">Add Student</h5>
+            </div>
+            <div class="card-body">
+                <form method="POST"
+                      action="{{ url_for('admin_add') }}"
+                      autocomplete="off"
+                      novalidate>
+                    <input type="hidden"
+                           name="csrf_token"
+                           value="{{ csrf_token }}">
+
+                    <div class="mb-3">
+                        <label for="StudentID" class="form-label">
+                            Student ID
+                        </label>
+                        <input type="text"
+                               class="form-control"
+                               id="StudentID"
+                               name="StudentID"
+                               required
+                               maxlength="32"
+                               pattern="[A-Za-z0-9_\-]{1,32}"
+                               placeholder="e.g. S0001">
+                        <div class="form-text">
+                            Letters, digits, '-' or '_' (max 32).
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="Name" class="form-label">Full Name</label>
+                        <input type="text"
+                               class="form-control"
+                               id="Name"
+                               name="Name"
+                               required
+                               maxlength="64">
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="Class" class="form-label">Class</label>
+                        <input type="text"
+                               class="form-control"
+                               id="Class"
+                               name="Class"
+                               required
+                               maxlength="32"
+                               placeholder="e.g. 10-A">
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="ParentName" class="form-label">
+                            Parent Name
+                        </label>
+                        <input type="text"
+                               class="form-control"
+                               id="ParentName"
+                               name="ParentName"
+                               required
+                               maxlength="64">
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="Phone" class="form-label">Phone</label>
+                        <input type="tel"
+                               class="form-control"
+                               id="Phone"
+                               name="Phone"
+                               required
+                               maxlength="20"
+                               placeholder="e.g. +1 555 123 4567">
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="DateOfBirth" class="form-label">
+                            Date of Birth <span class="text-muted small">(optional)</span>
+                        </label>
+                        <input type="date"
+                               class="form-control"
+                               id="DateOfBirth"
+                               name="DateOfBirth"
+                               max="{{ today_iso or '' }}">
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100">
+                        Add Student
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Bulk import -->
+        <div class="card shadow-sm border-0 mt-4">
+            <div class="card-header bg-white">
+                <h5 class="mb-0 text-primary">Bulk Import</h5>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small mb-3">
+                    Upload an <code>.xlsx</code> or <code>.csv</code> file
+                    with the columns shown in the sample template. Existing
+                    StudentIDs are skipped.
+                </p>
+                <form method="POST"
+                      action="{{ url_for('admin_import') }}"
+                      enctype="multipart/form-data"
+                      autocomplete="off">
+                    <input type="hidden"
+                           name="csrf_token"
+                           value="{{ csrf_token }}">
+                    <div class="mb-3">
+                        <input type="file"
+                               class="form-control"
+                               id="file"
+                               name="file"
+                               accept=".xlsx,.csv"
+                               required>
+                        <div class="form-text">
+                            Max 5&nbsp;MB &middot; max 5,000 rows.
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-outline-primary w-100">
+                        Upload &amp; Import
+                    </button>
+                </form>
+                <hr>
+                <div class="d-flex gap-2">
+                    <a class="btn btn-sm btn-outline-secondary"
+                       href="{{ url_for('admin_sample_xlsx') }}">
+                        Sample .xlsx
+                    </a>
+                    <a class="btn btn-sm btn-outline-secondary"
+                       href="{{ url_for('admin_sample_csv') }}">
+                        Sample .csv
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Student list -->
+    <div class="col-lg-8">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 text-primary">Students</h5>
+                <span class="badge bg-secondary">{{ students|length }}</span>
+            </div>
+            <div class="card-body p-0">
+                {% if students %}
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th scope="col">ID</th>
+                                <th scope="col">Name</th>
+                                <th scope="col">Class</th>
+                                <th scope="col">Parent</th>
+                                <th scope="col">Phone</th>
+                                <th scope="col">DOB</th>
+                                <th scope="col" class="text-center">QR</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for s in students %}
+                            <tr>
+                                <td><code>{{ s.StudentID }}</code></td>
+                                <td>{{ s.Name }}</td>
+                                <td>{{ s.Class }}</td>
+                                <td>{{ s.ParentName }}</td>
+                                <td>{{ s.Phone }}</td>
+                                <td>
+                                    {% if s.DateOfBirth %}
+                                        <small>{{ s.DateOfBirth }}</small>
+                                    {% else %}
+                                        <span class="text-muted small">—</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-center">
+                                    {% if s.Barcode %}
+                                        {% set qr_url = url_for('static', filename='qrcodes/' ~ s.Barcode) %}
+                                        <a href="{{ qr_url }}"
+                                           target="_blank"
+                                           rel="noopener"
+                                           download="{{ s.Barcode }}"
+                                           title="Open / download QR for {{ s.StudentID }}">
+                                            <img src="{{ qr_url }}"
+                                                 alt="QR for {{ s.StudentID }}"
+                                                 class="qr-thumb">
+                                        </a>
+                                    {% else %}
+                                        <span class="text-muted small">—</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center text-muted py-5">
+                    No students yet. Add one using the form on the left.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

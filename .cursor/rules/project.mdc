@@ -1,0 +1,80 @@
+---
+description: Smart Attendance System Rules
+alwaysApply: true
+---
+
+# CODE STYLE RULES
+
+- Use Python Flask only
+- Use Excel as database (NO SQL allowed)
+- Use pandas + openpyxl for Excel operations
+- Keep code beginner friendly
+- Avoid unnecessary frameworks
+
+---
+
+# ARCHITECTURE RULES
+
+- Separate code into:
+  - routes/
+  - utils/
+  - templates/
+- Keep app.py minimal (only bootstrap server)
+- Business logic must be in utils/
+
+---
+
+# UI RULES
+
+- Use Bootstrap 5 CDN only
+- Keep UI minimal and clean
+- Scanner page must auto-focus input field
+- No heavy frontend frameworks
+
+---
+
+# DATA RULES
+
+- Excel is single source of truth
+- Always reload Excel before writing
+- Never cache attendance data in memory
+- Prevent duplicate attendance per day
+
+---
+
+# QR RULES
+
+- QR code must contain ONLY StudentID
+- No personal data inside QR
+- QR must be stored as PNG
+
+---
+
+# FUNCTION RULES
+
+- Functions must be reusable
+- No function should exceed 50 lines
+- Use clear naming:
+  - mark_attendance()
+  - generate_qr()
+  - load_students()
+
+---
+
+# SAFETY RULES
+
+- Validate all inputs
+- Handle missing Excel file gracefully
+- Prevent corrupted writes
+- Always backup before overwrite
+
+---
+
+# DEVELOPMENT FLOW
+
+Always follow:
+1. Build backend logic first
+2. Then Excel integration
+3. Then QR generation
+4. Then UI
+5. Then reporting
