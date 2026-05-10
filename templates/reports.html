@@ -161,7 +161,7 @@
         </div>
     </div>
 
-{% else %}
+{% elif tab == 'birthdays' %}
     {# ----------------- BIRTHDAYS TAB ----------------- #}
     <form method="GET"
           action="{{ url_for('reports_birthdays') }}"
@@ -411,44 +411,75 @@
                 <li>Copy <code>Access Token</code> and <code>Phone Number ID</code></li>
             </ul>
 
-            <h6 class="mt-3">Step 4: Set Environment Variables</h6>
-            <p>Set these in your system environment, <code>.env</code>, or server config:</p>
-            <pre class="bg-light p-3 rounded"><code>WHATSAPP_API_TOKEN=your_token
-WHATSAPP_PHONE_NUMBER_ID=your_id
-WHATSAPP_GROUP_ID=your_group_id
-WHATSAPP_API_VERSION=v19.0</code></pre>
-
-            <h6 class="mt-3">Step 5: Create WhatsApp Group</h6>
+            <h6 class="mt-3">Step 4: Approve a Message Template</h6>
             <ul>
-                <li>Create a WhatsApp group on your business phone</li>
-                <li>Add the phone associated with your business account</li>
-                <li>Note the group chat ID for the environment variable</li>
+                <li>Open <strong>WhatsApp Manager → Account Tools → Message Templates</strong></li>
+                <li>Create a <strong>UTILITY</strong> template named
+                    <code>birthday_wishes</code> (or whatever you set in
+                    <code>WHATSAPP_TEMPLATE_BIRTHDAY</code>).</li>
+                <li>Body example: <code>Happy birthday, &#123;&#123;1&#125;&#125;! Wishing you a wonderful year ahead. — &#123;&#123;2&#125;&#125;</code>
+                    where <code>{{ '{{1}}' }}</code> is the student name and <code>{{ '{{2}}' }}</code> is the parent name.</li>
+                <li>Wait for Meta to approve (minutes to hours). The template
+                    must be <em>Approved</em> before you can send.</li>
             </ul>
+
+            <h6 class="mt-3">Step 5: Set Environment Variables</h6>
+            <p>Set these in your system environment, a <code>.env</code> file,
+               or server config. <strong>Never commit the token to git.</strong></p>
+            <pre class="bg-light p-3 rounded"><code>WHATSAPP_API_TOKEN=your_long_lived_token
+WHATSAPP_PHONE_NUMBER_ID=123456789012345
+WHATSAPP_API_VERSION=v19.0
+WHATSAPP_TEMPLATE_BIRTHDAY=birthday_wishes
+WHATSAPP_TEMPLATE_LANG=en_US
+WHATSAPP_CRON_SECRET=$(python -c "import secrets; print(secrets.token_urlsafe(32))")</code></pre>
 
             <h6 class="mt-3">Step 6: Whitelist Test Numbers (Sandbox)</h6>
             <ul>
-                <li>In sandbox, only whitelisted numbers receive messages</li>
-                <li>Go to <strong>WhatsApp → Getting Started</strong></li>
-                <li>Add test phone numbers under <strong>Manage test numbers</strong></li>
+                <li>While the app is in development mode, only numbers you
+                    add under <strong>WhatsApp → API Setup → To</strong>
+                    can receive your messages.</li>
+                <li>Add a couple of parent phones for a small test send.</li>
             </ul>
 
-            <h6 class="mt-3">Step 7: Production Setup (Optional)</h6>
+            <h6 class="mt-3">Step 7: Schedule the 1st-of-Month Auto-Send</h6>
+            <p>The <code>/cron/birthdays/send</code> endpoint accepts a
+               shared-secret token via header or query string. Hit it
+               from your OS scheduler.</p>
+            <p class="mb-1"><strong>Linux / macOS (cron):</strong></p>
+            <pre class="bg-light p-3 rounded"><code># crontab -e   (08:00 on the 1st of every month)
+0 8 1 * * curl -fsS -H "X-Cron-Token: $WHATSAPP_CRON_SECRET" \
+  http://127.0.0.1:5000/cron/birthdays/send</code></pre>
+            <p class="mb-1"><strong>Windows (Task Scheduler):</strong></p>
+            <pre class="bg-light p-3 rounded"><code>schtasks /Create /SC MONTHLY /D 1 /ST 08:00 /TN "AttendanceBirthdaySend" ^
+  /TR "powershell -NoProfile -Command \"Invoke-RestMethod -Headers @{'X-Cron-Token'=$env:WHATSAPP_CRON_SECRET} http://127.0.0.1:5000/cron/birthdays/send\""</code></pre>
+
+            <h6 class="mt-3">Step 8: Production Access (Optional)</h6>
             <ul>
-                <li>Request production access in Meta Business Manager</li>
-                <li>Submit business verification</li>
-                <li>All numbers can then receive messages</li>
+                <li>Submit business verification in Meta Business Manager.</li>
+                <li>Move the app from <em>Development</em> to <em>Live</em>.</li>
+                <li>Any phone number can then receive your approved templates.</li>
             </ul>
 
             <div class="alert alert-warning mt-4">
-                <strong>⚠️ Security Best Practices:</strong>
+                <strong>Security checklist</strong>
                 <ul class="mb-0 mt-2">
-                    <li>Never commit <code>WHATSAPP_API_TOKEN</code> to git</li>
-                    <li>Use HTTPS in production</li>
-                    <li>Rotate tokens regularly</li>
-                    <li>Respect rate limits (80 msgs/sec per business account)</li>
-                    <li>Test with small batches first</li>
+                    <li>Never commit <code>WHATSAPP_API_TOKEN</code> or
+                        <code>WHATSAPP_CRON_SECRET</code> to source control.</li>
+                    <li>Front the app with HTTPS in production (e.g. behind nginx).</li>
+                    <li>Restrict the cron endpoint with a firewall rule that
+                        only allows your scheduler host.</li>
+                    <li>Rotate tokens periodically; Meta long-lived tokens are
+                        not infinite.</li>
+                    <li>Each parent must consent to receiving WhatsApp
+                        notifications. UTILITY templates are still subject
+                        to opt-out.</li>
                 </ul>
             </div>
+
+            <p class="text-muted small mt-3 mb-0">
+                Full step-by-step guide:
+                <code>WHATSAPP_SETUP.md</code> in your project folder.
+            </p>
         </div>
     </div>
 {% endif %}

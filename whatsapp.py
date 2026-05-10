@@ -28,7 +28,10 @@ Environment variables (read on every call, see `_load_config`):
     WHATSAPP_TEMPLATE_LANG      : Template language code
                                   (default "en_US").
     WHATSAPP_CRON_SECRET        : Shared secret required by the
-                                  /cron/birthdays/send endpoint.
+                                  /cron/birthdays/send endpoint
+                                  (sent as X-Cron-Token header only;
+                                  query-string support is intentionally
+                                  removed to avoid access-log leaks).
     WHATSAPP_GROUP_ID           : ACCEPTED for backward compatibility
                                   with older configs. NOT used —
                                   Cloud API has no group recipient.

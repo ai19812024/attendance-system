@@ -446,8 +446,10 @@ def register_routes(app: Flask) -> None:
             return jsonify({"ok": False,
                             "error": "WHATSAPP_CRON_SECRET not set."}), 503
 
-        provided = (request.headers.get("X-Cron-Token") or
-                    request.args.get("token") or "")
+        # Header-only on purpose: query strings get logged in access
+        # logs (werkzeug's default), which would leak the secret. Force
+        # callers to use the X-Cron-Token header.
+        provided = request.headers.get("X-Cron-Token", "")
         if not provided or not secrets.compare_digest(expected, provided):
             return jsonify({"ok": False, "error": "Unauthorized."}), 401
 
@@ -469,113 +471,6 @@ def register_routes(app: Flask) -> None:
             "skipped_invalid_phone": summary["skipped_invalid_phone"],
             "rate_limited": summary["rate_limited"],
         }), 200
-
-    # --- WhatsApp Integration -----------------------------------------------
-
-    @app.route("/admin/whatsapp/test", methods=["POST"])
-    def whatsapp_test():
-        """Test WhatsApp connectivity."""
-        if not csrf_ok(request.form.get("csrf_token")):
-            return jsonify({
-                "status": "error",
-                "message": "Security check failed.",
-            }), 403
-
-        result = whatsapp.test_connection()
-        status_code = 200 if result["status"] == "ok" else 400
-        flash(
-            f"WhatsApp test: {result.get('message_id', result.get('error'))}",
-            "success" if result["status"] == "ok" else "danger",
-        )
-        return jsonify(result), status_code
-
-    @app.route("/admin/whatsapp/send-birthday", methods=["POST"])
-    def whatsapp_send_birthday():
-        """Send birthday message for a specific student."""
-        if not csrf_ok(request.form.get("csrf_token")):
-            return jsonify({
-                "status": "error",
-                "message": "Security check failed.",
-            }), 403
-
-        student_id = (request.form.get("student_id") or "").strip()
-        if not student_id:
-            return jsonify({
-                "status": "error",
-                "message": "Student ID required.",
-            }), 400
-
-        try:
-            student = students.get_student(student_id)
-            if not student:
-                return jsonify({
-                    "status": "error",
-                    "message": "Student not found.",
-                }), 404
-
-            result = whatsapp.send_birthday_message(
-                student.get("Name", "Student"),
-                student.get("Class", ""),
-            )
-            flash(
-                f"Birthday message sent for {student['Name']}.",
-                "success",
-            )
-            return jsonify({"status": "ok"}), 200
-
-        except whatsapp.ConfigError as exc:
-            flash(f"WhatsApp not configured: {exc}", "danger")
-            return jsonify({"status": "error", "message": str(exc)}), 400
-        except whatsapp.RateLimitError as exc:
-            flash(f"Rate limited: {exc}", "warning")
-            return jsonify({"status": "error", "message": str(exc)}), 429
-        except Exception as exc:
-            app.logger.exception("WhatsApp send failed")
-            flash(f"Failed to send: {exc}", "danger")
-            return jsonify({"status": "error", "message": str(exc)}), 500
-
-    @app.route("/admin/whatsapp/send-batch", methods=["POST"])
-    def whatsapp_send_batch():
-        """Send birthday messages to all students with birthdays this month."""
-        if not csrf_ok(request.form.get("csrf_token")):
-            return jsonify({
-                "status": "error",
-                "message": "Security check failed.",
-            }), 403
-
-        month = date.today().month
-        try:
-            rows = students.students_with_birthday_in_month(month)
-            summary = whatsapp.send_birthdays_batch(rows, send_images=False)
-
-            msg = f"Sent {summary['sent']} messages."
-            if summary["failed"]:
-                msg += f" {len(summary['failed'])} failed."
-            if summary["rate_limited"]:
-                msg += " (Rate limited — try again later.)"
-
-            flash(msg, "success" if summary["sent"] > 0 else "warning")
-            return jsonify({"status": "ok", "summary": summary}), 200
-
-        except whatsapp.ConfigError as exc:
-            flash(f"WhatsApp not configured: {exc}", "danger")
-            return jsonify({"status": "error", "message": str(exc)}), 400
-        except Exception as exc:
-            app.logger.exception("Batch send failed")
-            flash(f"Batch send failed: {exc}", "danger")
-            return jsonify({"status": "error", "message": str(exc)}), 500
-
-    @app.route("/whatsapp", methods=["GET"])
-    def whatsapp_page():
-        """WhatsApp integration dashboard."""
-        return render_template(
-            "reports.html",
-            tab="whatsapp",
-            classes=reports.available_classes(),
-            month=date.today().month,
-            month_name=date.today().strftime("%B"),
-        )
-
 
 # --- Local helpers (top-level so they can be unit-tested if needed) --------
 

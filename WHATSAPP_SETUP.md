@@ -1,613 +1,353 @@
-# WhatsApp Integration Setup Guide
+# WhatsApp Setup Guide
 
-Complete step-by-step instructions for integrating Meta WhatsApp Cloud API with the Smart Attendance System.
-
----
-
-## Table of Contents
-1. [Overview](#overview)
-2. [Prerequisites](#prerequisites)
-3. [Account Setup](#account-setup)
-4. [API Configuration](#api-configuration)
-5. [Environment Variables](#environment-variables)
-6. [Testing](#testing)
-7. [Troubleshooting](#troubleshooting)
-8. [Security Best Practices](#security-best-practices)
-9. [Rate Limits & Quotas](#rate-limits--quotas)
+This guide walks you through wiring the Smart Attendance System to
+**Meta's official WhatsApp Cloud API** so the app can send birthday
+template messages to each student's parent. It also explains how to
+schedule the monthly auto-send on the 1st of each month.
 
 ---
 
-## Overview
+## Important reality check before you start
 
-The Smart Attendance System can automatically send birthday wishes to students via WhatsApp. The integration uses Meta's **Cloud API** (not Twilio, not deprecated Web API).
+The official Meta WhatsApp Cloud API **does not support sending
+messages to WhatsApp groups**. There is no group recipient on the
+`/messages` endpoint — every outbound message must be addressed to a
+single user phone number in E.164 format. The Twilio reseller of the
+same API has the same limitation.
 
-**Key features:**
-- Send text birthday messages to a WhatsApp group
-- Batch process all students with birthdays in a month
-- Exponential backoff retry logic for resilience
-- Zero-trust security (tokens never logged, input validation)
-- Memory-safe (no leaks, proper cleanup)
-- Rate limit awareness (respects Meta quotas)
+The Smart Attendance System therefore implements "send to the group"
+as a **1:1 fan-out**: it loops through each student whose DOB is in
+the requested month and sends the approved birthday template message
+to that student's parent phone.
 
----
+If you genuinely need to post into a WhatsApp group chat, the only
+existing path is an **unofficial automation library**
+(`whatsapp-web.js`, `baileys`, `pywhatkit`, etc.) that drives
+WhatsApp Web programmatically. **Those libraries violate WhatsApp's
+Terms of Service. Your business number can be banned without warning,
+and the libraries break every time WhatsApp ships an update.** This
+project does not ship that path; you would have to add it yourself,
+knowing the risk.
 
-## Prerequisites
-
-### Technical
-- Python 3.9+ (already in the attendance system)
-- `requests` library (already installed)
-- Internet connection to reach Meta Graph API
-
-### Business
-- WhatsApp Business Account (free)
-- Meta Business Manager account
-- WhatsApp business phone number or a way to receive SMS verification
-- A WhatsApp group to receive messages
-- Email address registered with Meta
-
-### Access
-- Admin access to create API credentials
-- Ability to set environment variables on the server
+> Older versions of this guide referenced URLs like
+> `graph.instagram.com` and a `WHATSAPP_GROUP_ID` variable shaped
+> `120363...@g.us`. Those are incorrect — they are not part of the
+> WhatsApp Cloud API. The correct host is **`graph.facebook.com`**
+> and there is no group recipient. If you copied those values from an
+> earlier setup, replace them.
 
 ---
 
-## Account Setup
+## What you'll need
 
-### Step 1: Create Meta Business Manager Account
+- A Facebook account that can become a Meta Business admin.
+- A phone number that is **not** already registered on regular
+  WhatsApp (you'll register it as your business number). Meta also
+  provides a free sandbox number you can use for development.
+- Access to your server's environment / `.env` so you can set secrets.
+- For the monthly auto-send: an OS scheduler (Linux `cron` or Windows
+  Task Scheduler) on the same machine the Flask app runs on.
 
-1. Open https://business.facebook.com in your browser
-2. Click **"Create Account"** (or log in if you have one)
-3. Enter your business name (or school name)
-4. Enter your email address
-5. Click **"Create Account"**
-6. Check your email and **verify your email address**
-7. Complete the business information form with:
-   - Your school/organization details
-   - Timezone
-   - Industry (select **"Education"** or relevant)
+The Python dependency is `requests>=2.31` — already pinned in
+`requirements.txt` for this project.
 
 ---
 
-### Step 2: Create WhatsApp Business App
+## Step 1 — Create a Meta Business Account
 
-1. In Meta Business Manager, go to **Apps** (left sidebar)
-2. Click **Create App**
-3. Select **Business** as the app type (not Consumer)
-4. Enter:
-   - **App Name**: `SchoolAttendanceBot` (or similar)
-   - **App Contact Email**: Your email
-   - **App Purpose**: Select **"Other"**
-5. Click **Create App**
-6. In the **Add Products** section, search for **WhatsApp**
-7. Click **Set Up** next to WhatsApp
-8. Select **Cloud API** (recommended; more flexible than Hosted API)
+1. Open <https://business.facebook.com> and sign in with your Facebook
+   account.
+2. Click **Create account** and provide your business name, your
+   name, and your business email.
+3. Verify the email Meta sends.
+4. Fill in business details (industry: **Education** for schools, your
+   timezone, etc.).
 
----
+## Step 2 — Create an app with the WhatsApp product
 
-### Step 3: Obtain API Credentials
+1. Open <https://developers.facebook.com/apps>.
+2. Click **Create App** → choose type **Business**.
+3. Give the app a name (e.g. `SchoolAttendanceBot`) and link it to
+   your Business Account from Step 1.
+4. On the app dashboard, in **Add products**, click **Set up** under
+   **WhatsApp** and accept the WhatsApp terms.
 
-1. In your WhatsApp app, navigate to **Getting Started**
-2. Under **Select or create a phone number**, you have two options:
+## Step 3 — Get the Phone Number ID and an access token
 
-   **Option A: Use Sandbox (for testing)**
-   - The system pre-provides a sandbox phone number
-   - This number can only receive messages from whitelisted test numbers
-   - Good for testing before production
-   - No business verification required
+1. In the left nav, open **WhatsApp → API setup**.
+2. Pick a phone number to send from. The Meta-provided **test phone
+   number** is fine for development; you can move to your own number
+   later.
+3. Copy the **Phone number ID** shown next to *From*. It is a long
+   numeric string (no `@g.us` suffix). This is your
+   `WHATSAPP_PHONE_NUMBER_ID`.
+4. Copy the **Temporary access token** at the top. Note that this
+   token expires in ~24 hours — useful for a first test only.
 
-   **Option B: Use Your Own Number (production)**
-   - Click **Add phone number**
-   - Select a phone number to use (can be your school's main number)
-   - Complete SMS verification
-   - Full access to all WhatsApp numbers
+For ongoing use, generate a long-lived **System User token**:
 
-3. Once a phone number is selected, you'll see:
-   - **Temporary Access Token** (valid for 24 hours)
-   - **Phone Number ID** (e.g., `123456789`)
-   - **Business Account ID**
+1. **Business Settings → Users → System Users**.
+2. Create a system user with **Admin** role.
+3. **Add Assets** → assign your WhatsApp Business Account.
+4. **Generate New Token** → select your app → grant scopes
+   `whatsapp_business_messaging` and `whatsapp_business_management`
+   → set expiry to **Never**. Copy the token. This is your
+   `WHATSAPP_API_TOKEN`.
 
-4. **Important:** The temporary token expires in 24 hours. Generate a **permanent token**:
-   - Click the **hamburger menu** (top right)
-   - Go to **Users → System Users**
-   - Create a **New System User**
-   - Assign it the role: **Admin**
-   - Click **Generate Token**
-   - Select permissions: `whatsapp_business_messaging`, `whatsapp_business_management`
-   - Set expiration to **Never**
-   - Copy the token (save it securely!)
+> **Security:** treat this token like a password. Anyone with it can
+> send WhatsApp messages on your business's behalf and incur
+> conversation charges.
 
----
+## Step 4 — Create and approve a message template
 
-## API Configuration
+Outbound business-initiated messages **must** use a template (HSM)
+that Meta has reviewed and approved. The app expects a UTILITY
+template named `birthday_wishes` by default; override with the
+`WHATSAPP_TEMPLATE_BIRTHDAY` environment variable.
 
-### Step 4: Create WhatsApp Group & Get Group ID
-
-1. On your personal WhatsApp (on your phone):
-   - Create a new group (e.g., "Birthday Announcements")
-   - Add the WhatsApp business phone number you specified (the one you verified)
-   - Add any members who should receive birthday messages
-
-2. **Get the Group Chat ID:**
-   - Currently, Meta doesn't provide a UI to list group IDs
-   - Use the Meta Graph API to fetch group IDs:
-   
-   ```bash
-   curl -X GET "https://graph.instagram.com/v19.0/{PHONE_NUMBER_ID}/message_templates?access_token={YOUR_TOKEN}"
+1. Open **WhatsApp Manager → Account Tools → Message Templates**.
+2. Click **Create Template** → category **UTILITY** → language
+   **English (US)** (or whichever language you'll set in
+   `WHATSAPP_TEMPLATE_LANG`).
+3. Name: `birthday_wishes`.
+4. Body — use exactly two variables in this order:
    ```
-
-   - Alternatively, send a test message first (see **Testing** section) and check logs
-
-3. Save the **group chat ID** (usually formatted like `120363...@g.us`)
-
----
-
-### Step 5: Add Test Numbers (Sandbox Mode Only)
-
-If using the **sandbox number**, you must whitelist test phone numbers:
-
-1. Go to **WhatsApp → Getting Started**
-2. Under **Manage test numbers**, click **Add number**
-3. Enter phone numbers in international format (e.g., `+1234567890`)
-4. These numbers will receive messages sent via the API
-
-**Note:** In production mode (with your own number), no whitelist is needed.
-
----
-
-## Environment Variables
-
-### Setting Environment Variables
-
-Set the following variables in your system environment, `.env` file, or server config:
-
-```bash
-# Required
-WHATSAPP_API_TOKEN=your_permanent_access_token_here
-WHATSAPP_PHONE_NUMBER_ID=123456789
-WHATSAPP_GROUP_ID=120363...@g.us
-
-# Optional (defaults shown)
-WHATSAPP_API_VERSION=v19.0
-WHATSAPP_MESSAGE_TEMPLATE_BIRTHDAY=birthday_wish
-WHATSAPP_MESSAGE_TEMPLATE_MONTHLY=monthly_birthday_cards
-```
-
-### How to Set Variables
-
-**Option 1: Linux/macOS (temporary, for current session)**
-```bash
-export WHATSAPP_API_TOKEN="your_token"
-export WHATSAPP_PHONE_NUMBER_ID="123456789"
-export WHATSAPP_GROUP_ID="120363...@g.us"
-python app.py
-```
-
-**Option 2: Linux/macOS (permanent, add to ~/.bashrc or ~/.zshrc)**
-```bash
-# Add these lines to the end of ~/.bashrc or ~/.zshrc
-export WHATSAPP_API_TOKEN="your_token"
-export WHATSAPP_PHONE_NUMBER_ID="123456789"
-export WHATSAPP_GROUP_ID="120363...@g.us"
-```
-Then reload:
-```bash
-source ~/.bashrc  # or source ~/.zshrc
-```
-
-**Option 3: Windows (Command Prompt, temporary)**
-```cmd
-set WHATSAPP_API_TOKEN=your_token
-set WHATSAPP_PHONE_NUMBER_ID=123456789
-set WHATSAPP_GROUP_ID=120363...@g.us
-python app.py
-```
-
-**Option 4: Windows (permanent, via System Properties)**
-- Press `Win + X` and select **System**
-- Click **Advanced system settings**
-- Click **Environment Variables**
-- Under **User variables**, click **New**
-- Add each variable (VAR_NAME, VALUE)
-- Click OK and restart the terminal
-
-**Option 5: Python .env file (recommended for development)**
-```bash
-# In the same directory as app.py, create a .env file:
-WHATSAPP_API_TOKEN=your_token
-WHATSAPP_PHONE_NUMBER_ID=123456789
-WHATSAPP_GROUP_ID=120363...@g.us
-```
-
-Then install `python-dotenv`:
-```bash
-pip install python-dotenv
-```
-
-And load it in `app.py` or a startup script:
-```python
-from dotenv import load_dotenv
-load_dotenv()
-```
-
----
-
-## Testing
-
-### Test 1: Verify Environment Variables Are Set
-
-```python
-import os
-print(os.environ.get("WHATSAPP_API_TOKEN"))  # Should print your token (masked)
-print(os.environ.get("WHATSAPP_PHONE_NUMBER_ID"))  # Should print phone ID
-print(os.environ.get("WHATSAPP_GROUP_ID"))  # Should print group ID
-```
-
-### Test 2: Test Connection via Web UI
-
-1. Start the attendance system:
-   ```bash
-   python app.py
+   Happy birthday, {{1}}! Wishing you a wonderful year ahead. — {{2}}
    ```
-
-2. Open your browser to `http://localhost:5000`
-
-3. Navigate to **Reports → WhatsApp**
-
-4. Click the **"Test Connection"** button
-
-5. You should see a success message with a message ID, or an error explaining what's missing
-
-### Test 3: Send a Test Message (Command Line)
-
-```python
-import whatsapp
-
-# Test text message
-try:
-    result = whatsapp.send_text_message("Hello from Smart Attendance System!")
-    print("Success:", result)
-except Exception as e:
-    print("Error:", e)
-```
-
-### Test 4: Send Birthday Message to One Student
-
-```python
-import whatsapp
-
-student = {
-    "Name": "Alice Smith",
-    "Class": "10A",
-    "StudentID": "S001"
-}
-
-try:
-    result = whatsapp.send_birthday_message(student["Name"], student["Class"])
-    print("Birthday message sent:", result)
-except Exception as e:
-    print("Error:", e)
-```
-
-### Test 5: Batch Send (Safe)
-
-In the web UI:
-1. Go to **Reports → Birthdays**
-2. Select a month with a few students
-3. Go back to **Reports → WhatsApp**
-4. Click **Send This Month** (confirm the prompt)
-5. Check the group chat for messages
-
----
-
-## Troubleshooting
-
-### Error: "WhatsApp not configured"
-
-**Cause:** One or more environment variables are missing.
-
-**Fix:**
-```bash
-# Verify all three are set
-echo $WHATSAPP_API_TOKEN
-echo $WHATSAPP_PHONE_NUMBER_ID
-echo $WHATSAPP_GROUP_ID
-```
-
-If any are empty, set them and restart the app.
-
----
-
-### Error: "API error: Invalid access token"
-
-**Causes:**
-1. Token has expired (temporary tokens expire in 24 hours)
-2. Token was never valid
-3. Token was generated but not copied correctly
-
-**Fix:**
-- Generate a new **permanent** access token (see "Obtain API Credentials" → Step 3)
-- Ensure you copy the full token without spaces
-- Test with the token immediately
-
----
-
-### Error: "API error: No group with ID..."
-
-**Causes:**
-1. Group ID is incorrect
-2. Group ID is not in the correct format (`123@g.us`)
-3. The business phone number is not a member of the group
-
-**Fix:**
-1. Delete the group and create a new one
-2. Make sure to add the business phone number to the group
-3. Get the correct group ID (send a test message and check logs)
-4. Update the environment variable
-
----
-
-### Error: "Rate limited" (429)
-
-**Cause:** Sending too many messages too quickly.
-
-**Fix:**
-- Wait a few minutes before retrying
-- In `whatsapp.py`, increase the `max_delay` parameter in `send_birthdays_batch()`
-- Batch sends already have exponential backoff built in
-
----
-
-### Error: "Network error" / "Request timeout"
-
-**Causes:**
-1. Internet connection issue
-2. Meta API server is down
-3. Firewall blocking outgoing HTTPS traffic
-
-**Fix:**
-- Check internet connection: `ping google.com`
-- Try again in a few minutes
-- If on a corporate network, check firewall rules for `graph.instagram.com`
-- Check server logs for more details
-
----
-
-### Messages not arriving in the group
-
-**Causes (Sandbox):**
-1. Recipient phone number is not whitelisted
-2. Group members are not authorized
-3. Message was sent to the wrong group ID
-
-**Causes (Production):**
-1. Business account not fully set up
-2. Recipient has blocked your business account
-3. Group ID is for a different group
-
-**Fix:**
-- Check that you're using the correct group ID
-- In sandbox, verify recipient number is in the whitelist
-- Check app logs for the message ID and trace it in Meta Business Manager
-- Verify the group still contains your business phone number
-
----
-
-## Security Best Practices
-
-### 1. Protect Your Access Token
-
-**DO:**
-- Store in environment variables (never hardcode)
-- Use `.env` file (add `.env` to `.gitignore`)
-- Rotate tokens every 6 months
-- Use system user tokens (permanent), not app tokens (temporary)
-
-**DON'T:**
-- Commit tokens to git or any version control
-- Share tokens in Slack, email, or support tickets
-- Log tokens (the code strips them from logs)
-- Use the same token on multiple servers without rotation
-
-### 2. HTTPS in Production
-
-```python
-# In app.py (production)
-app.run(host="0.0.0.0", port=443, ssl_context="adhoc")
-# Or use a reverse proxy (nginx, Apache) with SSL
-```
-
-### 3. Rate Limiting
-
-Meta enforces:
-- **80 messages/second** per business account
-- **10 concurrent API calls**
-- **Sandbox accounts:** 100 messages/day
-
-The system has built-in exponential backoff, but respect these limits.
-
-### 4. Access Control
-
-Restrict the `/admin/whatsapp/*` routes to authenticated admins:
-
-```python
-# Add to app.py
-@app.before_request
-def require_admin():
-    if request.path.startswith("/admin/") and not is_admin_user():
-        return "Unauthorized", 401
-```
-
-### 5. Audit Logs
-
-Log all WhatsApp sends:
-
-```python
-# In whatsapp.py (already done)
-logger.info(f"Birthday message sent to {name}")
-```
-
-Check logs regularly for unauthorized access.
-
----
-
-## Rate Limits & Quotas
-
-### Meta Cloud API Limits
-
-| Metric | Limit | Notes |
-|--------|-------|-------|
-| Messages/second | 80 | Per business account |
-| Concurrent requests | 10 | Simultaneous API calls |
-| Message size | 4096 chars | Text messages |
-| Sandbox messages/day | 100 | Test mode only |
-| Token lifetime | Permanent | For system users |
-
-### Smart Attendance System Limits
-
-| Metric | Value | Notes |
-|--------|-------|-------|
-| Retry attempts | 3 | With exponential backoff |
-| Request timeout | 15 sec | Per API call |
-| Cards per batch | 1000 | ZIP bundle size limit |
-| Message delay | 2 sec | Between batch sends |
-
----
-
-## Advanced: Custom Message Templates
-
-Meta allows you to create pre-approved message templates for higher deliverability:
-
-### Create a Template
-
-1. In Meta Business Manager, go to **WhatsApp → Message Templates**
-2. Click **Create Template**
-3. Enter:
-   - **Template name:** `birthday_wish` (or your name)
-   - **Category:** `MARKETING` or `TRANSACTIONAL`
-   - **Language:** `English (US)`
-4. Add a sample message:
-   ```
-   Hello {{1}},
-   
-   Happy Birthday! Wishing you a wonderful year ahead.
-   
-   — from {{2}}
-   ```
-5. Click **Save and Submit**
-6. Meta will review (usually 5-10 minutes) and approve
-
-### Use the Template
-
-In `whatsapp.py`, templates are already configured. Just set:
-```bash
-WHATSAPP_MESSAGE_TEMPLATE_BIRTHDAY=birthday_wish
-```
-
----
-
-## Advanced: Scheduled Monthly Sends
-
-To automatically send birthday messages on the 1st of every month:
-
-### Create a Scheduled Task
-
-Use the `schedule` skill or a cron job:
-
-```python
-# In a new file: schedule_birthdays.py
-from datetime import date
-import whatsapp
-import students
-
-# Run on the 1st of each month at 8:00 AM
-# (configure via crontab or `schedule` skill)
-
-month = date.today().month
-rows = students.students_with_birthday_in_month(month)
-summary = whatsapp.send_birthdays_batch(rows, send_images=False)
-print(f"Sent {summary['sent']} birthday messages")
-```
-
-### Linux Cron
+   `{{1}}` is the student's name, `{{2}}` is the parent name. Provide
+   sample values when prompted.
+5. Submit. Meta usually approves UTILITY templates within minutes to
+   a few hours. The status must be **Approved** before sends will
+   succeed.
+
+If you change the body to use a different number of variables, edit
+`whatsapp.py:send_birthday_to_parent` so the parameter list matches.
+
+## Step 5 — Whitelist test recipients (development only)
+
+While the app is in **Development** mode (the default), Meta silently
+drops messages to anyone you have not whitelisted.
+
+1. Go to **WhatsApp → API setup**.
+2. Under **To**, click **Add phone number**.
+3. Add a couple of real WhatsApp numbers in international format
+   (e.g. `+19175551234`). The owner has to confirm with a code Meta
+   sends them.
+4. Test end-to-end with those numbers first; only move to production
+   once the flow works.
+
+## Step 6 — Set environment variables
+
+Set these on the machine that runs the Flask app. **Never commit them
+to git.** The repo's `.gitignore` already excludes `.env`.
 
 ```bash
-# Open crontab
-crontab -e
-
-# Add this line (sends at 8:00 AM on the 1st of each month)
-0 8 1 * * cd /path/to/attendance-system && python schedule_birthdays.py
+export WHATSAPP_API_TOKEN="<your long-lived token>"
+export WHATSAPP_PHONE_NUMBER_ID="123456789012345"
+export WHATSAPP_API_VERSION="v19.0"
+export WHATSAPP_TEMPLATE_BIRTHDAY="birthday_wishes"
+export WHATSAPP_TEMPLATE_LANG="en_US"
+# Generate a strong shared secret used by the cron endpoint:
+export WHATSAPP_CRON_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 ```
 
-### Windows Task Scheduler
+**Linux / macOS** — add the lines to your shell rc (`~/.bashrc`,
+`~/.zshrc`) or your systemd unit's `Environment=` directives, then
+restart the Flask app.
 
-1. Open **Task Scheduler**
-2. Create **New Task**
-3. Set trigger: **Monthly** on day 1 at 08:00
-4. Set action: **Start a program**
-5. Program: `python`
-6. Arguments: `schedule_birthdays.py`
-7. Start in: `/path/to/attendance-system`
+**Windows** — open **System Properties → Environment Variables**,
+add each variable to **User variables**, click OK, restart the
+terminal, then `python app.py`.
+
+**python-dotenv** — if you prefer a `.env` file in the project root,
+`pip install python-dotenv` and add `from dotenv import load_dotenv;
+load_dotenv()` at the top of `app.py`.
+
+After setting the variables, restart the Flask app and open
+**Reports → WhatsApp**. Click **Test Connection** — it should report
+the verified business name and the display phone number, with **no
+message sent** to anyone.
+
+## Step 7 — Schedule the monthly auto-send (1st of every month)
+
+The app exposes `GET/POST /cron/birthdays/send`. It is gated by
+`WHATSAPP_CRON_SECRET`; the secret **must** be sent as the
+`X-Cron-Token` HTTP header. Query-string passing is intentionally not
+supported because URL query strings get recorded in access logs and
+would leak the secret.
+
+**Linux / macOS (cron):**
+
+```cron
+SECRET=replace_with_your_cron_secret
+# 08:00 on the 1st of every month
+0 8 1 * * curl -fsS -H "X-Cron-Token: $SECRET" \
+  http://127.0.0.1:5000/cron/birthdays/send \
+  >> /var/log/attendance-cron.log 2>&1
+```
+
+`cron` does not source your shell rc by default. Either set the
+secret directly in the crontab as shown (`SECRET=...` on its own
+line), or `export` it in `/etc/environment` and put
+`BASH_ENV=/etc/environment` at the top of the crontab.
+
+**Windows (Task Scheduler):**
+
+```powershell
+schtasks /Create /SC MONTHLY /D 1 /ST 08:00 /TN "AttendanceBirthdaySend" ^
+  /TR "powershell -NoProfile -Command \"Invoke-RestMethod -Headers @{'X-Cron-Token'=$env:WHATSAPP_CRON_SECRET} http://127.0.0.1:5000/cron/birthdays/send\""
+```
+
+The endpoint returns JSON like:
+
+```json
+{"ok": true, "month": 5, "sent": 12, "failed": 0,
+ "skipped_invalid_phone": 1, "rate_limited": false}
+```
+
+Failed sends are visible in **Reports → WhatsApp → Last send** the
+next time you load the page (failures are stored in your session, not
+in the workbook, so a fresh login starts with an empty log).
+
+## Step 8 — Move to production (optional)
+
+When you're confident in the flow:
+
+1. In the Meta App dashboard, switch the app from **Development** to
+   **Live**.
+2. Submit business verification (your business documents).
+3. Register your real business phone number under
+   **WhatsApp → API setup**. You'll need to migrate it from regular
+   WhatsApp first (uninstall the consumer WhatsApp app on that
+   number, then complete the registration flow in API setup).
+4. Update `WHATSAPP_PHONE_NUMBER_ID` to the new number's ID.
+
+Once live, you can message any phone (no whitelist), but template
+messages must still come from Approved templates and Meta will bill
+you per conversation.
 
 ---
 
-## Support & Debugging
+## Manual API smoke test (with `curl`)
 
-### Check Logs
+After setting the env vars, you can verify connectivity by hand
+without sending anything (no charge, no message delivered):
 
 ```bash
-# View Flask logs
-# (already configured in app.py with logging module)
-
-# Or add debug logging to whatsapp.py
-import logging
-logging.basicConfig(level=logging.DEBUG)
+curl -sf -H "Authorization: Bearer $WHATSAPP_API_TOKEN" \
+  "https://graph.facebook.com/$WHATSAPP_API_VERSION/$WHATSAPP_PHONE_NUMBER_ID"
 ```
 
-### Contact Meta Support
+A 200 response with `verified_name` / `display_phone_number` means
+your token + phone-number-id are valid. The exact same call is what
+the **Test Connection** button in the UI runs.
 
-- **Meta Business Help Center:** https://business.facebook.com/help/
-- **WhatsApp Business API Docs:** https://developers.facebook.com/docs/whatsapp/
-- **Rate Limit Issues:** https://developers.facebook.com/docs/graph-api/error-handling/
-
-### Test the API Directly
+To send a real template message to a single whitelisted phone:
 
 ```bash
-curl -X POST \
-  "https://graph.instagram.com/v19.0/{PHONE_NUMBER_ID}/messages" \
-  -H "Authorization: Bearer {ACCESS_TOKEN}" \
+curl -sf -X POST \
+  "https://graph.facebook.com/$WHATSAPP_API_VERSION/$WHATSAPP_PHONE_NUMBER_ID/messages" \
+  -H "Authorization: Bearer $WHATSAPP_API_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "messaging_product": "whatsapp",
-    "to": "{GROUP_ID}",
-    "type": "text",
-    "text": {"body": "Test message"}
+    "to": "19175551234",
+    "type": "template",
+    "template": {
+      "name": "birthday_wishes",
+      "language": {"code": "en_US"},
+      "components": [{
+        "type": "body",
+        "parameters": [
+          {"type": "text", "text": "Alice Example"},
+          {"type": "text", "text": "Mary Example"}
+        ]
+      }]
+    }
   }'
 ```
 
 ---
 
-## Summary
+## Security checklist
 
-**Quick Start (assuming sandbox):**
+- Never commit `WHATSAPP_API_TOKEN` or `WHATSAPP_CRON_SECRET` to
+  source control. Verify your `.gitignore` covers `.env`.
+- Run the app behind HTTPS in production (e.g. nginx + Let's Encrypt).
+  The session cookie is `HttpOnly` and `SameSite=Lax`; under HTTPS
+  you should also set `SESSION_COOKIE_SECURE=1`.
+- Restrict `/cron/birthdays/send` with a firewall rule so only your
+  scheduler host can reach it. The shared-secret check is one layer
+  of defense; a network-layer restriction is the second.
+- Rotate the API token periodically. Long-lived tokens can still be
+  revoked from **Business Settings → Users → System Users**.
+- Each parent must have given consent to receive WhatsApp messages.
+  UTILITY templates are still subject to opt-out — log opt-outs and
+  remove those phones from your data.
+- The `whatsapp.py` module redacts anything resembling a long bearer
+  token from error messages before surfacing them to the UI or logs
+  (`_redact()`). Stay vigilant when adding new logging statements.
 
-1. Create Meta Business Manager account
-2. Add WhatsApp Business App
-3. Get API credentials
-4. Create WhatsApp group, add business number
-5. Whitelist test numbers
-6. Set environment variables
-7. Test via web UI
-8. Send batch birthday messages
+## How the app uses the API
 
-**Production (with your own number):**
+- `whatsapp.test_connection()` — calls
+  `GET https://graph.facebook.com/{v}/{phone_number_id}` to verify
+  the token + phone ID. **No message sent.** Idempotent.
+- `whatsapp.send_birthday_to_parent(phone, student, parent)` — sends
+  one HSM template message via `POST /{phone_number_id}/messages`.
+- `whatsapp.send_birthdays_to_parents_batch(students)` — fans out 1:1
+  to every parent of every student whose DOB falls in the requested
+  month. Capped at `MAX_RECIPIENTS_PER_BATCH=500` with a small
+  inter-send delay to stay well under Meta's 80 msg/s rate ceiling.
+- `/cron/birthdays/send` — the same as the batch button, but
+  authenticated via `WHATSAPP_CRON_SECRET` so an OS scheduler can
+  hit it without a logged-in browser session.
 
-1. Follow steps 1-4 above
-2. Use your verified business phone number
-3. Set permanent API token
-4. Deploy to HTTPS server
-5. Enable access control
-6. Monitor logs
+## Rate limits
 
----
+| Limit                | Value             | Notes                                |
+|----------------------|-------------------|--------------------------------------|
+| Cloud API send rate  | ~80 msg/s         | Per business account                 |
+| Concurrent requests  | 10                | Simultaneous Graph API calls         |
+| Sandbox tier         | 1,000 conv/month  | Free tier varies; check Meta console |
+| App safety cap       | 500 / batch       | `MAX_RECIPIENTS_PER_BATCH`           |
+| App throttle         | 50 ms / send      | `INTER_SEND_DELAY_SEC`               |
+| App retries          | 3 with backoff    | 1 s, 2 s, 4 s (`RETRY_BACKOFF`)      |
+| HTTP timeout         | 15 s              | `REQUEST_TIMEOUT`                    |
 
-**Questions?** Check the in-app WhatsApp tab for links to Meta docs and setup instructions.
+## Troubleshooting
+
+- **"WhatsApp not configured"** — `WHATSAPP_API_TOKEN`,
+  `WHATSAPP_PHONE_NUMBER_ID`, or `WHATSAPP_TEMPLATE_BIRTHDAY` is
+  empty, or you forgot to restart the Flask app after setting them.
+- **"Recipient phone number not in allowed list"** — destination
+  phone isn't whitelisted (Step 5) and your app is still in
+  Development mode.
+- **"Template name does not exist"** — the value in
+  `WHATSAPP_TEMPLATE_BIRTHDAY` doesn't match an Approved template,
+  the language code is wrong, or the template is still under review.
+- **"Rate limited"** — Meta throttled you. The client retries with
+  exponential backoff and gives up after 3 attempts; try again later.
+- **Messages "send" but never arrive** — check delivery status in
+  **WhatsApp Manager → Insights**. Tokens that lost the
+  `whatsapp_business_messaging` scope quietly accept the call but
+  never deliver; regenerate the token with the right scopes.
+- **`HTTP 400 (#100) Param to is not a valid phone number`** — your
+  parent phone number couldn't be normalized to E.164. Check that
+  the `Phone` field in the Students sheet has a country code (e.g.
+  `+1 555 0100`, not `555 0100`).
+
+## Quick start checklist
+
+- [ ] Meta Business Account created
+- [ ] App with WhatsApp product set up
+- [ ] Phone Number ID copied
+- [ ] Long-lived System User token generated
+- [ ] `birthday_wishes` template created and **Approved**
+- [ ] Test recipients whitelisted (development mode only)
+- [ ] All five `WHATSAPP_*` env vars set on the server
+- [ ] Flask app restarted
+- [ ] **Test Connection** button returns success
+- [ ] Manual send to one whitelisted parent works
+- [ ] Cron / Task Scheduler entry created and dry-run hit succeeds
+- [ ] Logs verified — no token leakage in the recorded output
