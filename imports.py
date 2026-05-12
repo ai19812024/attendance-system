@@ -39,8 +39,26 @@ MAX_ROWS:        int = 5_000
 # Mapping of header → canonical field name we expect in the upload.
 # Any row without these headers is rejected immediately.
 EXPECTED_HEADERS: tuple[str, ...] = (
-    "StudentID", "Name", "Class", "ParentName", "Phone", "DateOfBirth",
+    "StudentID", "Name", "Class", "ParentName", "Phone",
+    "DateOfBirth", "ParentEmail",
+    # Phase 6 — structured mailing address
+    "AddressLine1", "AddressLine2", "ApartmentNumber",
+    "City", "State", "ZipCode", "Country",
+    # Phase 9 — re-enrollment flag
+    "EnrolledNextYear",
 )
+
+# Headers that MAY be missing without rejecting the upload. Anything
+# not in this set triggers a "Missing required columns" error.
+# All address fields are individually optional in the FILE; the
+# per-row validator (students.validate_student) still enforces the
+# "all required when any required filled" rule.
+_OPTIONAL_HEADERS: frozenset[str] = frozenset((
+    "DateOfBirth", "ParentEmail",
+    "AddressLine1", "AddressLine2", "ApartmentNumber",
+    "City", "State", "ZipCode", "Country",
+    "EnrolledNextYear",
+))
 
 
 class ImportError_(ValueError):
@@ -75,6 +93,23 @@ def import_from_upload(filename: str, stream: IO[bytes]) -> dict:
     return insert_summary
 
 
+_SAMPLE_ROWS: tuple[tuple[str, ...], ...] = (
+    # StudentID, Name, Class, ParentName, Phone, DateOfBirth, ParentEmail,
+    # AddressLine1, AddressLine2, ApartmentNumber, City, State, ZipCode,
+    # Country, EnrolledNextYear
+    ("S1001", "Asha Kumar", "10-A", "Ravi Kumar",
+     "+91 9000000001", "2010-04-12", "ravi.kumar@example.com",
+     "12 MG Road",        "Indiranagar", "",
+     "Bengaluru", "Karnataka", "560038", "India",
+     "Yes"),
+    ("S1002", "John Smith", "10-B", "Mary Smith",
+     "+1 555 0100",   "2010-08-30", "mary.smith@example.com",
+     "221B Baker Street", "",            "B",
+     "London",    "Greater London", "NW1 6XE", "United Kingdom",
+     "No"),
+)
+
+
 def sample_xlsx_bytes() -> bytes:
     """A minimal example workbook with the expected headers + 2 demo rows."""
     wb = Workbook()
@@ -82,8 +117,8 @@ def sample_xlsx_bytes() -> bytes:
         ws = wb.active
         ws.title = "Students"
         ws.append(list(EXPECTED_HEADERS))
-        ws.append(["S1001", "Asha Kumar",  "10-A", "Ravi Kumar",   "+91 9000000001", "2010-04-12"])
-        ws.append(["S1002", "John Smith",  "10-B", "Mary Smith",   "+1 555 0100",    "2010-08-30"])
+        for row in _SAMPLE_ROWS:
+            ws.append(list(row))
         buf = io.BytesIO()
         wb.save(buf)
         return buf.getvalue()
@@ -96,8 +131,8 @@ def sample_csv_bytes() -> bytes:
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(EXPECTED_HEADERS)
-    writer.writerow(["S1001", "Asha Kumar",  "10-A", "Ravi Kumar",   "+91 9000000001", "2010-04-12"])
-    writer.writerow(["S1002", "John Smith",  "10-B", "Mary Smith",   "+1 555 0100",    "2010-08-30"])
+    for row in _SAMPLE_ROWS:
+        writer.writerow(row)
     return ("﻿" + buf.getvalue()).encode("utf-8")
 
 
@@ -201,9 +236,8 @@ def _index_headers(header_row) -> dict[str, int]:
         if name in EXPECTED_HEADERS and name not in mapping:
             mapping[name] = col_idx
 
-    missing = [h for h in EXPECTED_HEADERS if h not in mapping
-               # DateOfBirth is allowed to be missing for backward compat
-               and h != "DateOfBirth"]
+    missing = [h for h in EXPECTED_HEADERS
+               if h not in mapping and h not in _OPTIONAL_HEADERS]
     if missing:
         raise ImportError_(
             "Missing required columns: " + ", ".join(missing)

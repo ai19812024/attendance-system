@@ -3,8 +3,33 @@ app.py
 ------
 Smart Attendance System — Flask entry point.
 
-Phase 1: minimal working server.
-Phase 2: student management (admin page) + QR generation.
+Modules wired in (route → module):
+    /                    index.html
+    /admin               students  (list, add, bulk import, settings)
+    /admin/edit/<id>     students.update_student
+    /admin/student/<id>  read-only detail page
+    /admin/import        imports.import_from_upload
+    /admin/sample.xlsx   imports.sample_xlsx_bytes
+    /admin/sample.csv    imports.sample_csv_bytes
+    /admin/idcard/<id>   idcard (front/back/pdf/print preview)
+    /admin/idcard/template      idcard.save_template (side-aware)
+    /admin/idcard/settings      idcard.update_school_info
+    /attendance          attendance scanner UI
+    /attendance/scan     attendance.mark_attendance (JSON, CSRF, Age in
+                         payload — DOB stripped, Phase 8)
+    /attendance/today    today's attendance JSON
+    /reports             reports.parse_filters + query_rows + export
+    /reports/birthdays   students.students_with_birthday_in_month
+    /reports/whatsapp    whatsapp module (1:1 fan-out, no groups)
+    /cron/birthdays/send shared-secret scheduled trigger
+
+Cross-cutting:
+    * Per-session CSRF token, constant-time compare.
+    * Session cookies HttpOnly + SameSite=Lax.
+    * `{{ student | address }}`, `{{ dob | age }}`,
+      `{{ dob | age_years }}` Jinja filters reusable in any template.
+    * `field_limits` context processor exposes per-field maxlength +
+      pattern so HTML stays in sync with the Python validators.
 
 Run locally:
     python app.py
@@ -14,6 +39,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import secrets
 
 from datetime import date
@@ -34,6 +60,7 @@ from flask import (
 import attendance
 import cards
 import database
+import idcard
 import imports
 import reports
 import students
@@ -97,6 +124,39 @@ def create_app() -> Flask:
     def inject_csrf():
         return {"csrf_token": get_csrf_token()}
 
+    # `{{ s | address }}` → multi-line postal address (or "" if none).
+    # Reusable across admin, edit, detail and ID-card templates so the
+    # mailing-label format is defined exactly once.
+    @app.template_filter("address")
+    def _filter_address(student):
+        return students.format_address(student or {})
+
+    # `{{ s.DateOfBirth | age }}` → int years (or None) — for raw use.
+    # `{{ s.DateOfBirth | age_years }}` → "12 years" (or "—") — UI string.
+    # These derive age dynamically from the stored DOB on every render
+    # so the displayed age advances automatically each year with no
+    # manual editing required (CLAUDE.md / Phase 8).
+    @app.template_filter("age")
+    def _filter_age(dob):
+        return students.calculate_age(dob)
+
+    @app.template_filter("age_years")
+    def _filter_age_years(dob):
+        return students.format_age(dob)
+
+    # Expose per-field maxlengths + patterns to every template so HTML
+    # never carries magic numbers that can drift from the Python
+    # validators. Usage: `maxlength="{{ field_limits.Name.max }}"`.
+    @app.context_processor
+    def inject_field_limits():
+        return {"field_limits": students.FIELD_LIMITS}
+
+    # `{{ s | is_enrolled }}` → bool. Useful in admin table + detail
+    # page for badge rendering without exposing the raw string value.
+    @app.template_filter("is_enrolled")
+    def _filter_is_enrolled(student):
+        return students.is_enrolled_next_year(student or {})
+
     register_routes(app)
     return app
 
@@ -120,10 +180,42 @@ def register_routes(app: Flask) -> None:
 
     @app.route("/admin", methods=["GET"])
     def admin():
+        try:
+            school_info = idcard.load_config().get("school", {})
+        except idcard.ConfigError:
+            school_info = {"name": "", "address": ""}
+
+        enrolled_filter = (request.args.get("enrolled") or "all").strip().lower()
+        if enrolled_filter not in ("all", "yes", "no"):
+            enrolled_filter = "all"
+
+        all_students = students.list_students_with_dob()
+        if enrolled_filter == "yes":
+            shown = [s for s in all_students
+                     if students.is_enrolled_next_year(s)]
+        elif enrolled_filter == "no":
+            shown = [s for s in all_students
+                     if not students.is_enrolled_next_year(s)]
+        else:
+            shown = all_students
+
+        settings = database.get_settings()
+        active_filename = database.get_active_year_filename()
         return render_template(
             "admin.html",
-            students=students.list_students_with_dob(),
+            students=shown,
+            total_count=len(all_students),
+            enrolled_count=sum(1 for s in all_students
+                               if students.is_enrolled_next_year(s)),
+            enrolled_filter=enrolled_filter,
             today_iso=date.today().isoformat(),
+            template_status=idcard.template_status(),
+            school_info=school_info,
+            available_years=database.list_available_years(),
+            active_year_filename=active_filename,
+            active_year_name=settings.get("AcademicYear") or "",
+            carried_forward=settings.get("CarriedForwardCount"),
+            year_created_at=settings.get("CreatedAt"),
         )
 
     # --- Attendance scanning -----------------------------------------------
@@ -212,6 +304,53 @@ def register_routes(app: Flask) -> None:
 
         return redirect(url_for("admin"))
 
+    # --- Academic year management (Phase 10) ------------------------------
+
+    @app.route("/admin/year/new", methods=["POST"])
+    def admin_year_new():
+        if not csrf_ok(request.form.get("csrf_token")):
+            flash("Security check failed. Please reload and try again.", "danger")
+            return redirect(url_for("admin"))
+        year_name = (request.form.get("year_name") or "").strip()
+        try:
+            summary = database.create_year_workbook(year_name)
+        except database.YearError as exc:
+            flash(f"New academic year rejected: {exc}", "danger")
+            return redirect(url_for("admin"))
+        except Exception:
+            app.logger.exception("create_year_workbook failed")
+            flash("Internal error creating the new academic year.", "danger")
+            return redirect(url_for("admin"))
+
+        flash(
+            f"Academic year {summary['year_name']} started. "
+            f"Carried forward {summary['carried_forward']} enrolled student(s). "
+            f"Now writing to {summary['filename']}.",
+            "success",
+        )
+        return redirect(url_for("admin"))
+
+    @app.route("/admin/year/switch", methods=["POST"])
+    def admin_year_switch():
+        if not csrf_ok(request.form.get("csrf_token")):
+            flash("Security check failed. Please reload and try again.", "danger")
+            return redirect(url_for("admin"))
+        filename = (request.form.get("filename") or "").strip()
+        try:
+            database.set_active_year(filename)
+        except database.YearError as exc:
+            flash(f"Switch rejected: {exc}", "danger")
+            return redirect(url_for("admin"))
+        except Exception:
+            app.logger.exception("set_active_year failed")
+            flash("Internal error switching academic year.", "danger")
+            return redirect(url_for("admin"))
+
+        # Make sure the newly-active workbook has all current sheets.
+        database.init_db()
+        flash(f"Now working in: {filename}", "success")
+        return redirect(url_for("admin"))
+
     # --- Bulk student import ----------------------------------------------
 
     @app.route("/admin/import", methods=["POST"])
@@ -252,6 +391,158 @@ def register_routes(app: Flask) -> None:
             flash(f"{len(errors)} row(s) had errors. {preview}{extra}", "danger")
 
         return redirect(url_for("admin"))
+
+    # --- Edit student -----------------------------------------------------
+
+    @app.route("/admin/edit/<student_id>", methods=["GET"])
+    def admin_edit(student_id):
+        student = students.get_student(student_id)
+        if student is None:
+            flash(f"Student '{student_id}' not found.", "danger")
+            return redirect(url_for("admin"))
+        student["DateOfBirth"] = students.normalize_dob_cell(
+            student.get("DateOfBirth")
+        )
+        return render_template(
+            "edit_student.html",
+            student=student,
+            today_iso=date.today().isoformat(),
+        )
+
+    @app.route("/admin/edit/<student_id>", methods=["POST"])
+    def admin_edit_save(student_id):
+        if not csrf_ok(request.form.get("csrf_token")):
+            flash("Security check failed. Please reload and try again.", "danger")
+            return redirect(url_for("admin_edit", student_id=student_id))
+
+        # Force-set StudentID to the URL value so a tampered hidden
+        # field can't change which row gets rewritten.
+        form = dict(request.form)
+        form["StudentID"] = student_id
+
+        try:
+            cleaned = students.validate_student(form)
+            students.update_student(student_id, cleaned)
+            flash(
+                f"Saved changes for {cleaned['Name']} ({student_id}).",
+                "success",
+            )
+            return redirect(url_for("admin"))
+        except students.ValidationError as exc:
+            flash(str(exc), "danger")
+            return redirect(url_for("admin_edit", student_id=student_id))
+        except Exception:
+            app.logger.exception("Failed to update student")
+            flash("Something went wrong saving the student.", "danger")
+            return redirect(url_for("admin_edit", student_id=student_id))
+
+    @app.route("/admin/student/<student_id>", methods=["GET"])
+    def admin_student_detail(student_id):
+        """Read-only detail / mailing-label view for a single student."""
+        student = students.get_student(student_id)
+        if student is None:
+            flash(f"Student '{student_id}' not found.", "danger")
+            return redirect(url_for("admin"))
+        student["DateOfBirth"] = students.normalize_dob_cell(
+            student.get("DateOfBirth")
+        )
+        return render_template("student_detail.html", student=student)
+
+    # --- ID card system ---------------------------------------------------
+
+    @app.route("/admin/idcard/template", methods=["POST"])
+    def admin_idcard_template_upload():
+        if not csrf_ok(request.form.get("csrf_token")):
+            flash("Security check failed. Please reload and try again.", "danger")
+            return redirect(url_for("admin"))
+        side = (request.form.get("side") or "").strip()
+        if side not in idcard.VALID_SIDES:
+            flash("Please choose which side this template is for.", "danger")
+            return redirect(url_for("admin"))
+        upload = request.files.get("file")
+        if not upload or not upload.filename:
+            flash("Please choose a PNG or JPG template to upload.", "danger")
+            return redirect(url_for("admin"))
+        try:
+            saved = idcard.save_template(side, upload.stream,
+                                         filename_hint=upload.filename)
+            flash(
+                f"{side.capitalize()} template installed: {saved.name}",
+                "success",
+            )
+        except idcard.TemplateError as exc:
+            flash(f"Upload rejected: {exc}", "danger")
+        except Exception:
+            app.logger.exception("Template upload failed")
+            flash("Internal error during template upload.", "danger")
+        return redirect(url_for("admin"))
+
+    @app.route("/admin/idcard/settings", methods=["POST"])
+    def admin_idcard_settings():
+        if not csrf_ok(request.form.get("csrf_token")):
+            flash("Security check failed. Please reload and try again.", "danger")
+            return redirect(url_for("admin"))
+        try:
+            idcard.update_school_info(
+                name=request.form.get("school_name", ""),
+                address=request.form.get("school_address", ""),
+            )
+            flash("School info saved.", "success")
+        except idcard.ConfigError as exc:
+            flash(f"Settings rejected: {exc}", "danger")
+        except Exception:
+            app.logger.exception("Saving school info failed")
+            flash("Internal error saving school info.", "danger")
+        return redirect(url_for("admin"))
+
+    @app.route("/admin/idcard/<student_id>/print", methods=["GET"])
+    def admin_idcard_print(student_id):
+        student = students.get_student(student_id)
+        if student is None:
+            flash(f"Student '{student_id}' not found.", "danger")
+            return redirect(url_for("admin"))
+        return render_template(
+            "idcard_print.html",
+            student=student,
+            template_status=idcard.template_status(),
+        )
+
+    @app.route("/admin/idcard/<student_id>/front.png", methods=["GET"])
+    def admin_idcard_front(student_id):
+        student = students.get_student(student_id)
+        if student is None:
+            return ("Student not found.", 404)
+        try:
+            data = idcard.render_front_png(student)
+        except idcard.CardError as exc:
+            return (str(exc), 409)
+        return send_file(io_bytes(data), mimetype="image/png",
+                         download_name=f"{student_id}_front.png")
+
+    @app.route("/admin/idcard/<student_id>/back.png", methods=["GET"])
+    def admin_idcard_back(student_id):
+        student = students.get_student(student_id)
+        if student is None:
+            return ("Student not found.", 404)
+        try:
+            data = idcard.render_back_png(student)
+        except idcard.CardError as exc:
+            return (str(exc), 409)
+        return send_file(io_bytes(data), mimetype="image/png",
+                         download_name=f"{student_id}_back.png")
+
+    @app.route("/admin/idcard/<student_id>.pdf", methods=["GET"])
+    def admin_idcard_pdf(student_id):
+        student = students.get_student(student_id)
+        if student is None:
+            return ("Student not found.", 404)
+        try:
+            data = idcard.render_print_pdf(student)
+        except idcard.CardError as exc:
+            return (str(exc), 409)
+        return send_file(io_bytes(data), mimetype="application/pdf",
+                         as_attachment=True,
+                         download_name=f"idcard_{student_id}.pdf")
 
     @app.route("/admin/sample.xlsx", methods=["GET"])
     def admin_sample_xlsx():
@@ -294,6 +585,8 @@ def register_routes(app: Flask) -> None:
             truncated=truncated,
             summary=reports.summarize(rows),
             max_html_rows=reports.MAX_HTML_ROWS,
+            active_year_name=_active_year_name(),
+            active_year_filename=database.get_active_year_filename(),
         )
 
     @app.route("/reports/export.xlsx", methods=["GET"])
@@ -329,6 +622,8 @@ def register_routes(app: Flask) -> None:
             month_name=date(2000, month, 1).strftime("%B"),
             rows=rows,
             today_iso=date.today().isoformat(),
+            active_year_name=_active_year_name(),
+            active_year_filename=database.get_active_year_filename(),
         )
 
     @app.route("/reports/birthdays/export.xlsx", methods=["GET"])
@@ -336,7 +631,7 @@ def register_routes(app: Flask) -> None:
         month = _parse_month(request.args.get("month"), default=date.today().month)
         rows = students.students_with_birthday_in_month(month)
         data = _birthdays_xlsx(rows)
-        fname = f"birthdays_{month:02d}.xlsx"
+        fname = f"{_year_prefix_for_download()}birthdays_{month:02d}.xlsx"
         return send_file(
             io_bytes(data),
             mimetype=("application/vnd.openxmlformats-officedocument."
@@ -350,7 +645,7 @@ def register_routes(app: Flask) -> None:
         month = _parse_month(request.args.get("month"), default=date.today().month)
         rows = students.students_with_birthday_in_month(month)
         data = cards.render_cards_zip(rows)
-        fname = f"birthday_cards_{month:02d}.zip"
+        fname = f"{_year_prefix_for_download()}birthday_cards_{month:02d}.zip"
         return send_file(
             io_bytes(data),
             mimetype="application/zip",
@@ -372,6 +667,8 @@ def register_routes(app: Flask) -> None:
             wa_config=whatsapp.public_config_view(),
             recipient_count=len(recipients),
             last_send=session.get("_wa_last_send"),
+            active_year_name=_active_year_name(),
+            active_year_filename=database.get_active_year_filename(),
         )
 
     @app.route("/reports/whatsapp/test", methods=["POST"])
@@ -493,6 +790,29 @@ def _parse_month(raw, *, default: int) -> int:
     if not (1 <= m <= 12):
         return default
     return m
+
+
+_FILENAME_SAFE_RE = re.compile(r"[^A-Za-z0-9_\-]+")
+
+
+def _active_year_name() -> str:
+    """The active workbook's AcademicYear setting (or '')."""
+    try:
+        return (database.get_settings().get("AcademicYear") or "").strip()
+    except Exception:
+        return ""
+
+
+def _year_prefix_for_download() -> str:
+    """Return 'YYYY-YYYY_' for the active academic year, or ''."""
+    try:
+        year = (database.get_settings().get("AcademicYear") or "").strip()
+    except Exception:
+        return ""
+    if not year:
+        return ""
+    clean = _FILENAME_SAFE_RE.sub("", year)
+    return f"{clean}_" if clean else ""
 
 
 def _birthdays_xlsx(rows: list[dict]) -> bytes:

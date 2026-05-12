@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+
+{% block title %}ID Card · {{ student.Name }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+
+        <div class="d-flex justify-content-between align-items-center mb-3 no-print">
+            <h3 class="mb-0 text-primary">ID Card · {{ student.Name }}</h3>
+            <div class="d-flex gap-2">
+                <a class="btn btn-outline-secondary btn-sm"
+                   href="{{ url_for('admin') }}">&larr; Back</a>
+                <a class="btn btn-outline-success btn-sm"
+                   href="{{ url_for('admin_idcard_pdf',
+                                    student_id=student.StudentID) }}">
+                    Download PDF
+                </a>
+                <button class="btn btn-primary btn-sm"
+                        onclick="window.print()">Print</button>
+            </div>
+        </div>
+
+        {% set front_ok = template_status.front and template_status.front.installed %}
+        {% set back_ok  = template_status.back  and template_status.back.installed %}
+        {% if not front_ok or not back_ok %}
+        <div class="alert alert-warning no-print">
+            <strong>Missing template{{ 's' if not front_ok and not back_ok else '' }}:</strong>
+            {% if not front_ok %}front{% endif %}
+            {% if not front_ok and not back_ok %} and {% endif %}
+            {% if not back_ok %}back{% endif %}.
+            Upload from <a href="{{ url_for('admin') }}">Admin → ID Card</a>
+            before printing.
+        </div>
+        {% endif %}
+
+        <div class="text-muted small mb-3 no-print">
+            Front and back are stacked below. The downloadable PDF places
+            each side on its own A4 page so a duplex printer can produce a
+            two-sided card directly.
+        </div>
+
+        <div class="row g-4 mb-4 print-stack">
+            <div class="col-md-6 text-center">
+                <div class="text-uppercase text-muted small mb-2 no-print">Front</div>
+                <img class="card-image"
+                     src="{{ url_for('admin_idcard_front',
+                                     student_id=student.StudentID) }}"
+                     alt="ID card front for {{ student.Name }}">
+            </div>
+            <div class="col-md-6 text-center">
+                <div class="text-uppercase text-muted small mb-2 no-print">Back</div>
+                <img class="card-image"
+                     src="{{ url_for('admin_idcard_back',
+                                     student_id=student.StudentID) }}"
+                     alt="ID card back for {{ student.Name }}">
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<style>
+    .card-image {
+        max-width: 100%;
+        border: 1px solid #dee2e6;
+        border-radius: 6px;
+        background: #fff;
+    }
+    @media print {
+        .no-print { display: none !important; }
+        nav, footer { display: none !important; }
+        body { background: #fff !important; }
+        .print-stack > div { page-break-after: always; }
+        .card-image {
+            width: 85.6mm;
+            height: 54mm;
+            object-fit: contain;
+            border: none;
+        }
+    }
+</style>
+{% endblock %}

@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "card": {
+    "width": 1011,
+    "height": 638,
+    "dpi": 300
+  },
+  "school": {
+    "name": "Smart Attendance Academy",
+    "address": "12 School Lane, Example City 02110"
+  },
+  "front": {
+    "elements": [
+      {
+        "type": "text",
+        "value": "{school_name}",
+        "x": 505,
+        "y": 50,
+        "size": 38,
+        "bold": true,
+        "align": "center",
+        "color": [
+          20,
+          40,
+          90
+        ],
+        "stroke_white": true
+      },
+      {
+        "type": "photo",
+        "x": 60,
+        "y": 160,
+        "width": 200,
+        "height": 260
+      },
+      {
+        "type": "text",
+        "value": "{name}",
+        "x": 300,
+        "y": 200,
+        "size": 60,
+        "bold": true,
+        "align": "left",
+        "color": [
+          25,
+          25,
+          40
+        ],
+        "stroke_white": true
+      },
+      {
+        "type": "text",
+        "value": "Class {class}",
+        "x": 300,
+        "y": 300,
+        "size": 38,
+        "align": "left",
+        "color": [
+          60,
+          60,
+          80
+        ],
+        "stroke_white": true
+      },
+      {
+        "type": "text",
+        "value": "ID: {student_id}",
+        "x": 300,
+        "y": 380,
+        "size": 36,
+        "bold": true,
+        "align": "left",
+        "color": [
+          25,
+          25,
+          40
+        ],
+        "stroke_white": true
+      }
+    ]
+  },
+  "back": {
+    "elements": [
+      {
+        "type": "qr",
+        "x": 505,
+        "y": 70,
+        "size": 380,
+        "align": "center"
+      },
+      {
+        "type": "text",
+        "value": "Emergency: {parent_name} · {phone}",
+        "x": 505,
+        "y": 510,
+        "size": 28,
+        "align": "center",
+        "color": [
+          25,
+          25,
+          40
+        ],
+        "stroke_white": true
+      },
+      {
+        "type": "text",
+        "value": "{school_address}",
+        "x": 505,
+        "y": 565,
+        "size": 22,
+        "align": "center",
+        "color": [
+          80,
+          80,
+          110
+        ],
+        "stroke_white": true
+      }
+    ]
+  }
+}

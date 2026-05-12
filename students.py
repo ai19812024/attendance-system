@@ -3,13 +3,29 @@ students.py
 -----------
 Student-management logic for the Smart Attendance System.
 
-Responsibilities:
-    * Validate incoming form data (regex whitelist, length-bounded).
-    * List students from the Students sheet of the Excel database.
-    * Add a student row, with a TOCTOU-safe duplicate check that runs
-      under the same lock as the append.
-    * Generate a printable QR code PNG for the StudentID and store it
-      under static/qrcodes/<StudentID>.png.
+Public API (used by routes, imports, idcard, attendance, reports):
+    validate_student(form)                  -- form-wide validation
+    list_students() / list_students_with_dob()
+    get_student(student_id)
+    add_student(cleaned)                    -- single insert
+    add_students_bulk(cleaned_rows)         -- batch insert
+    update_student(student_id, cleaned)     -- edit page save
+    generate_qr(student_id) / qr_filename(student_id)
+    students_with_birthday_in_month(month)
+    students_with_birthday_on(target_date)
+    calculate_age(dob) / format_age(dob)    -- Phase 8 age refactor
+    format_address(student)                 -- multi-line postal address
+    normalize_dob_cell(cell)                -- openpyxl date coercion
+    load_students()                         -- AGENTS.md alias
+
+Module-level data:
+    FIELD_LIMITS                            -- single source of truth
+                                              for HTML maxlength + pattern.
+
+Schema (Phase 6 onward, 15-column Students sheet):
+    StudentID, Name, Class, ParentName, Phone, Barcode, DateOfBirth,
+    ParentEmail, AddressLine1, AddressLine2, ApartmentNumber, City,
+    State, ZipCode, Country.
 
 Security notes:
     * StudentID is restricted to [A-Za-z0-9_-]{1,32}, so it is always
@@ -18,6 +34,11 @@ Security notes:
     * The duplicate check + append both happen while holding
       database.get_lock(), so two concurrent requests cannot both
       win the race and create duplicate rows.
+    * Address validation: optional in aggregate, but if any of the
+      five required address fields is filled, all five are required.
+    * DOB is stored as ISO YYYY-MM-DD; age is computed dynamically by
+      calculate_age() so the displayed value advances each year with
+      no stored field to update (CLAUDE.md / Phase 8).
 """
 
 from __future__ import annotations
@@ -53,6 +74,76 @@ _CLASS_RE = re.compile(r"^[\w .\-/]{1,32}$", re.UNICODE)
 # Phone — digits, spaces, +, -, parentheses. 6–20 chars.
 _PHONE_RE = re.compile(r"^[+\d \-()]{6,20}$")
 
+# Email — pragmatic, NOT RFC 5322. Rejects whitespace + obvious garbage.
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+# --- Structured address rules ---------------------------------------------
+# Length caps per field. Phase 6 introduced the structured layout so the
+# data is reusable for mailing labels, parent comms, transport routing.
+_ADDRESS_LINE_MAX  = 100
+_APARTMENT_MAX     = 20
+_CITY_MAX          = 60
+_STATE_MAX         = 50
+_COUNTRY_MAX       = 50
+
+# Apartment / suite — letters, digits, dash, slash, hash, space.
+_APARTMENT_RE = re.compile(r"^[A-Za-z0-9 /#\-]{1,20}$")
+
+# City / State / Country — letters (incl. unicode), spaces, dot, hyphen,
+# apostrophe. No digits — postal address city names don't contain them.
+_CITY_RE    = re.compile(r"^[\w .\-']{1,60}$",  re.UNICODE)
+_STATE_RE   = re.compile(r"^[\w .\-']{1,50}$",  re.UNICODE)
+_COUNTRY_RE = re.compile(r"^[\w .\-']{1,50}$",  re.UNICODE)
+
+# Zip / postal code — country-agnostic. Allows alphanumeric + space + hyphen,
+# 3 to 12 characters total. Covers US 5/9, India 6, Canada A1A 1A1,
+# UK SW1A 1AA, EU formats, etc.
+_ZIPCODE_RE = re.compile(r"^[A-Za-z0-9 \-]{3,12}$")
+
+# Address fields that, if any one is filled, force the others to be filled.
+_ADDRESS_REQUIRED_FIELDS: tuple[str, ...] = (
+    "AddressLine1", "City", "State", "ZipCode", "Country",
+)
+_ADDRESS_OPTIONAL_FIELDS: tuple[str, ...] = (
+    "AddressLine2", "ApartmentNumber",
+)
+_ALL_ADDRESS_FIELDS: tuple[str, ...] = (
+    _ADDRESS_REQUIRED_FIELDS + _ADDRESS_OPTIONAL_FIELDS
+)
+
+
+# --- Template-facing field metadata ----------------------------------------
+#
+# Single source of truth for per-field maxlengths and HTML pattern
+# attributes. Forms render `maxlength="{{ field_limits.Name.max }}"`
+# instead of literal numbers, so a future change to a Python regex
+# automatically flows to the browser.
+#
+# The `pattern` value, when present, is the HTML regex (no anchors)
+# usable inside `<input pattern="…">`. Server-side regexes are still
+# the authoritative gate; these are belt-and-braces for client UX.
+FIELD_LIMITS: dict[str, dict] = {
+    "StudentID":       {"max": 32,  "pattern": _STUDENT_ID_RE.pattern.strip("^$")},
+    "Name":            {"max": 64},
+    "Class":           {"max": 32},
+    "ParentName":      {"max": 64},
+    "Phone":           {"max": 20,  "pattern": _PHONE_RE.pattern.strip("^$")},
+    "ParentEmail":     {"max": 120},
+    "DateOfBirth":     {"max": 10},       # ISO YYYY-MM-DD
+    "AddressLine1":    {"max": _ADDRESS_LINE_MAX},
+    "AddressLine2":    {"max": _ADDRESS_LINE_MAX},
+    "ApartmentNumber": {"max": _APARTMENT_MAX,
+                        "pattern": _APARTMENT_RE.pattern.strip("^$")},
+    "City":            {"max": _CITY_MAX},
+    "State":           {"max": _STATE_MAX},
+    "ZipCode":         {"max": 12,  "pattern": _ZIPCODE_RE.pattern.strip("^$")},
+    "Country":         {"max": _COUNTRY_MAX},
+}
+
+# Patterns above are derived directly from the authoritative compiled
+# regexes at module load, so there is no separate constant for the
+# self-check to compare against — the source IS the regex.
+
 
 class ValidationError(ValueError):
     """Raised when a student field fails validation."""
@@ -63,12 +154,19 @@ def validate_student(form: dict) -> dict:
     Trim and validate a dict of form fields. Returns a cleaned dict on
     success, or raises ValidationError with a user-friendly message.
 
-    DateOfBirth is optional. If supplied it must be ISO YYYY-MM-DD and
-    must not be in the future.
+    Required: StudentID, Name, Class, ParentName, Phone.
+    Optional groups:
+      * DateOfBirth (ISO YYYY-MM-DD, not future, year >= 1900)
+      * ParentEmail (email format if present)
+      * Mailing address — entire group is optional, but if ANY of the
+        five required address fields is filled, ALL of them must be
+        filled. AddressLine2 + ApartmentNumber are always optional.
     """
-    cleaned = {key: (form.get(key) or "").strip() for key in (
-        "StudentID", "Name", "Class", "ParentName", "Phone", "DateOfBirth"
-    )}
+    keys = (
+        "StudentID", "Name", "Class", "ParentName", "Phone",
+        "DateOfBirth", "ParentEmail",
+    ) + _ALL_ADDRESS_FIELDS
+    cleaned = {key: (form.get(key) or "").strip() for key in keys}
 
     if not _STUDENT_ID_RE.match(cleaned["StudentID"]):
         raise ValidationError(
@@ -83,10 +181,183 @@ def validate_student(form: dict) -> dict:
     if not _PHONE_RE.match(cleaned["Phone"]):
         raise ValidationError("Phone must be 6–20 digits/symbols.")
 
-    # DateOfBirth — optional, ISO format, not in the future.
-    cleaned["DateOfBirth"] = _validate_dob(cleaned["DateOfBirth"])
+    cleaned["DateOfBirth"]       = _validate_dob(cleaned["DateOfBirth"])
+    cleaned["ParentEmail"]       = _validate_email(cleaned["ParentEmail"])
+    cleaned.update(_validate_address_block(cleaned))
+    cleaned["EnrolledNextYear"]  = _validate_enrolled(
+        form.get("EnrolledNextYear")
+    )
 
     return cleaned
+
+
+# Truthy strings accepted from a checkbox / xlsx / csv. Anything else
+# (incl. empty / None / "off") is "No".
+_ENROLLED_TRUE: frozenset[str] = frozenset((
+    "yes", "y", "true", "t", "1", "on", "enrolled",
+))
+
+
+def _validate_enrolled(raw) -> str:
+    """
+    Coerce a form / Excel value for EnrolledNextYear to "Yes" or "No".
+
+    A bare HTML <input type=checkbox> is omitted from the POST body
+    entirely when unchecked, so we treat None / "" / "off" / "false"
+    as "No" without raising. Storage is "Yes" / "No" strings so the
+    .xlsx remains human-readable.
+    """
+    if raw is True:
+        return "Yes"
+    if raw is False or raw is None:
+        return "No"
+    text = str(raw).strip().lower()
+    return "Yes" if text in _ENROLLED_TRUE else "No"
+
+
+def is_enrolled_next_year(student: dict) -> bool:
+    """Boolean view of the EnrolledNextYear column for filters / UI."""
+    if not student:
+        return False
+    return _validate_enrolled(student.get("EnrolledNextYear")) == "Yes"
+
+
+def _validate_email(raw: str) -> str:
+    """Optional. Empty string → "". Otherwise must look like an email."""
+    if not raw:
+        return ""
+    if len(raw) > 120:
+        raise ValidationError("Parent email is too long (max 120 chars).")
+    if not _EMAIL_RE.match(raw):
+        raise ValidationError("Parent email is not in a recognised format.")
+    return raw.lower()
+
+
+def _validate_address_block(cleaned: dict) -> dict:
+    """
+    Validate the structured address sub-record.
+
+    Behavior:
+        * If ALL seven address fields are blank → return them blank.
+          The address is optional in aggregate.
+        * Otherwise, every field in _ADDRESS_REQUIRED_FIELDS must be
+          present and pass its per-field regex/length check.
+        * AddressLine2 and ApartmentNumber are checked only when
+          non-blank (length + character cap).
+    """
+    values = {f: (cleaned.get(f) or "").strip()
+              for f in _ALL_ADDRESS_FIELDS}
+
+    if not any(values.values()):
+        return values  # whole address group skipped — fine.
+
+    # Required fields — present and non-empty.
+    for f in _ADDRESS_REQUIRED_FIELDS:
+        if not values[f]:
+            raise ValidationError(
+                f"Address field '{_pretty_address_label(f)}' is required "
+                f"when other address fields are filled."
+            )
+
+    # Per-field syntactic checks.
+    if len(values["AddressLine1"]) > _ADDRESS_LINE_MAX:
+        raise ValidationError(
+            f"Address line 1 is too long (max {_ADDRESS_LINE_MAX} chars)."
+        )
+    if values["AddressLine2"] and len(values["AddressLine2"]) > _ADDRESS_LINE_MAX:
+        raise ValidationError(
+            f"Address line 2 is too long (max {_ADDRESS_LINE_MAX} chars)."
+        )
+    if values["ApartmentNumber"] and not _APARTMENT_RE.match(values["ApartmentNumber"]):
+        raise ValidationError(
+            "Apartment / unit number must be 1–20 chars: letters, "
+            "digits, dash, slash, hash, or space."
+        )
+    if not _CITY_RE.match(values["City"]):
+        raise ValidationError("City is required (max 60 characters).")
+    if not _STATE_RE.match(values["State"]):
+        raise ValidationError(
+            "State / province is required (max 50 characters)."
+        )
+    if not _ZIPCODE_RE.match(values["ZipCode"]):
+        raise ValidationError(
+            "ZIP / postal code must be 3–12 alphanumeric characters "
+            "(spaces and hyphens allowed)."
+        )
+    if not _COUNTRY_RE.match(values["Country"]):
+        raise ValidationError(
+            "Country is required (max 50 characters)."
+        )
+
+    # Strip non-printable control chars from line fields without
+    # rejecting the whole submission (defensive).
+    for field in ("AddressLine1", "AddressLine2"):
+        values[field] = _strip_control(values[field])
+    return values
+
+
+def _strip_control(text: str) -> str:
+    if not text:
+        return ""
+    return "".join(ch for ch in text if ch in "\t" or ord(ch) >= 32).strip()
+
+
+def _pretty_address_label(field: str) -> str:
+    """User-facing labels for address fields."""
+    return {
+        "AddressLine1":    "Address line 1",
+        "AddressLine2":    "Address line 2",
+        "ApartmentNumber": "Apartment number",
+        "City":            "City",
+        "State":           "State / province",
+        "ZipCode":         "ZIP / postal code",
+        "Country":         "Country",
+    }.get(field, field)
+
+
+def format_address(student: dict) -> str:
+    """
+    Return a multi-line postal-style address string for display, or
+    "" if the student has no address recorded.
+
+    Format is line-per-list-element so callers can either render each
+    line in HTML (`format_address(s).splitlines()`) or feed the whole
+    string into a mailing-label printer / parent-comm template.
+
+    Layout:
+        AddressLine1[, Apt <ApartmentNumber>]
+        AddressLine2
+        City, State  ZipCode
+        Country
+    """
+    if not student:
+        return ""
+    line1 = (student.get("AddressLine1") or "").strip()
+    line2 = (student.get("AddressLine2") or "").strip()
+    apt   = (student.get("ApartmentNumber") or "").strip()
+    city  = (student.get("City") or "").strip()
+    state = (student.get("State") or "").strip()
+    zipc  = (student.get("ZipCode") or "").strip()
+    cnty  = (student.get("Country") or "").strip()
+
+    if not any((line1, line2, apt, city, state, zipc, cnty)):
+        return ""
+
+    lines: list[str] = []
+    if line1:
+        lines.append(line1 + (f", Apt {apt}" if apt else ""))
+    elif apt:
+        lines.append(f"Apt {apt}")
+    if line2:
+        lines.append(line2)
+    csz = ", ".join(p for p in (city, state) if p)
+    if zipc:
+        csz = (csz + "  " + zipc).strip() if csz else zipc
+    if csz:
+        lines.append(csz)
+    if cnty:
+        lines.append(cnty)
+    return "\n".join(lines)
 
 
 def _validate_dob(raw: str) -> str:
@@ -124,6 +395,62 @@ def normalize_dob_cell(value) -> str:
         return date.fromisoformat(str(value).strip()).isoformat()
     except (TypeError, ValueError):
         return ""
+
+
+# --- Age utility (Phase 8) --------------------------------------------------
+
+def calculate_age(dob, *, today: Optional[date] = None) -> Optional[int]:
+    """
+    Compute age in whole years from a date of birth.
+
+    Accepts:
+        * datetime.date
+        * datetime.datetime
+        * ISO 'YYYY-MM-DD' string
+        * None / "" → None
+    Returns:
+        int (>= 0) if the DOB is in the past or today; None otherwise
+        (missing, malformed, future). Leap-day birthdays (Feb 29) are
+        handled correctly by date comparison.
+
+    `today` is injectable for unit testing; defaults to date.today() so
+    that age refreshes automatically on every call as time moves on —
+    no stored "Age" field anywhere, no annual manual edits.
+    """
+    if dob is None or dob == "":
+        return None
+
+    if isinstance(dob, datetime):
+        born = dob.date()
+    elif isinstance(dob, date):
+        born = dob
+    else:
+        try:
+            born = date.fromisoformat(str(dob).strip())
+        except (TypeError, ValueError):
+            return None
+
+    ref = today if today is not None else date.today()
+    if born > ref:
+        return None  # future DOB → not a valid age
+
+    years = ref.year - born.year
+    # Subtract one if the birthday hasn't occurred this year yet.
+    if (ref.month, ref.day) < (born.month, born.day):
+        years -= 1
+    return max(years, 0)
+
+
+def format_age(dob, *, today: Optional[date] = None) -> str:
+    """
+    Render `calculate_age(dob)` as a UI string:
+        * "12 years" when an age is known
+        * "—" when no DOB / future DOB / malformed
+    """
+    age = calculate_age(dob, today=today)
+    if age is None:
+        return "—"
+    return f"{age} years"
 
 
 # --- Read -------------------------------------------------------------------
@@ -185,20 +512,127 @@ def add_student(cleaned: dict) -> Path:
             # stray PNG behind on duplicate-ID submissions.
             qr_path = generate_qr(student_id)
 
-            ws.append([
-                cleaned["StudentID"],
-                cleaned["Name"],
-                cleaned["Class"],
-                cleaned["ParentName"],
-                cleaned["Phone"],
-                qr_path.name,  # store filename only, not absolute path
-                cleaned.get("DateOfBirth", ""),
-            ])
+            ws.append(_row_for_schema(cleaned, qr_path.name))
             database.save_workbook_atomic(wb)
         finally:
             wb.close()
 
     return qr_path
+
+
+def _row_for_schema(cleaned: dict, qr_filename_only: str) -> list:
+    """
+    Map a validated form dict + the QR PNG filename to the row order
+    that matches database.STUDENTS_HEADERS exactly. Centralised here so
+    every writer (single + bulk + future) always emits the same shape.
+    """
+    return [
+        cleaned["StudentID"],
+        cleaned["Name"],
+        cleaned["Class"],
+        cleaned["ParentName"],
+        cleaned["Phone"],
+        qr_filename_only,
+        cleaned.get("DateOfBirth", ""),
+        cleaned.get("ParentEmail", ""),
+        cleaned.get("AddressLine1", ""),
+        cleaned.get("AddressLine2", ""),
+        cleaned.get("ApartmentNumber", ""),
+        cleaned.get("City", ""),
+        cleaned.get("State", ""),
+        cleaned.get("ZipCode", ""),
+        cleaned.get("Country", ""),
+        cleaned.get("EnrolledNextYear", "No"),
+    ]
+
+
+# --- Update -----------------------------------------------------------------
+
+# Columns that the edit page is allowed to overwrite. StudentID and
+# Barcode are intentionally excluded — StudentID is the primary key
+# and is encoded into the QR PNG filename, so changing either would
+# break the link to the existing barcode and to historical attendance
+# rows. Use a delete + re-add flow if a StudentID needs to change.
+_EDITABLE_COLUMNS: tuple[str, ...] = (
+    "Name", "Class", "ParentName", "Phone",
+    "DateOfBirth", "ParentEmail",
+    # Phase 6 — structured mailing address
+    "AddressLine1", "AddressLine2", "ApartmentNumber",
+    "City", "State", "ZipCode", "Country",
+    # Phase 9 — re-enrollment flag
+    "EnrolledNextYear",
+)
+
+
+def update_student(student_id: str, cleaned: dict) -> dict:
+    """
+    Update an existing student's editable fields in place.
+
+    `student_id` selects the row (immutable). `cleaned` is a dict
+    already passed through validate_student. Only columns in
+    _EDITABLE_COLUMNS are written; StudentID and Barcode are never
+    touched. Returns the row dict after the update.
+
+    Raises ValidationError if the student does not exist.
+    """
+    sid = (student_id or "").strip()
+    if not _STUDENT_ID_RE.match(sid):
+        raise ValidationError("Invalid StudentID.")
+
+    db_path = database.get_db_path()
+    headers = database.STUDENTS_HEADERS
+
+    with database.get_lock():
+        wb = load_workbook(db_path)
+        try:
+            ws = wb[database.STUDENTS_SHEET]
+
+            # Locate the row by StudentID. iter_rows yields tuples of
+            # Cell objects when values_only=False, which lets us write
+            # back into the same cells.
+            target_row_idx = None
+            for idx, row in enumerate(ws.iter_rows(min_row=2), start=2):
+                if not row or row[0].value is None:
+                    continue
+                if str(row[0].value).strip() == sid:
+                    target_row_idx = idx
+                    break
+
+            if target_row_idx is None:
+                raise ValidationError(
+                    f"StudentID '{sid}' not found."
+                )
+
+            # Header → column-index map (1-based for openpyxl).
+            col_index = {h: i + 1 for i, h in enumerate(headers)}
+
+            for field in _EDITABLE_COLUMNS:
+                if field not in col_index:
+                    continue
+                ws.cell(
+                    row=target_row_idx,
+                    column=col_index[field],
+                    value=cleaned.get(field, ""),
+                )
+
+            database.save_workbook_atomic(wb)
+
+            # Reread the updated row to return.
+            updated = {}
+            for h, c in zip(
+                headers,
+                next(ws.iter_rows(
+                    min_row=target_row_idx, max_row=target_row_idx,
+                    values_only=True,
+                )),
+            ):
+                updated[h] = c
+            updated["DateOfBirth"] = normalize_dob_cell(
+                updated.get("DateOfBirth")
+            )
+            return updated
+        finally:
+            wb.close()
 
 
 # --- QR generation ----------------------------------------------------------
@@ -289,15 +723,7 @@ def add_students_bulk(cleaned_rows: list[dict]) -> dict:
                     })
                     continue
 
-                ws.append([
-                    cleaned["StudentID"],
-                    cleaned["Name"],
-                    cleaned["Class"],
-                    cleaned["ParentName"],
-                    cleaned["Phone"],
-                    qr_path.name,
-                    cleaned.get("DateOfBirth", ""),
-                ])
+                ws.append(_row_for_schema(cleaned, qr_path.name))
                 seen_in_batch.add(sid)
                 summary["added"].append(sid)
 
@@ -361,3 +787,13 @@ def students_with_birthday_on(target: date) -> list[dict]:
             matched.append(row)
     matched.sort(key=lambda r: r.get("Name", ""))
     return matched
+
+
+# --- Backward-compatible aliases (per AGENTS.md "Functions Required") ------
+# These names are listed in AGENTS.md for agent integrators. They map to
+# the canonical functions defined above so older scripts that follow the
+# AGENTS.md vocabulary keep working.
+
+def load_students() -> list[dict]:
+    """Alias for list_students(). See AGENTS.md → "Functions Required"."""
+    return list_students()

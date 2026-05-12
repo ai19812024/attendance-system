@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+
+{% block title %}{{ student.Name }} &middot; Student Detail{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h3 class="mb-0 text-primary">{{ student.Name }}</h3>
+                <div class="text-muted small">
+                    Student ID <code>{{ student.StudentID }}</code> &middot;
+                    Class {{ student.Class or '—' }}
+                </div>
+            </div>
+            <div class="d-flex gap-2">
+                <a class="btn btn-outline-secondary btn-sm"
+                   href="{{ url_for('admin') }}">&larr; Back</a>
+                <a class="btn btn-primary btn-sm"
+                   href="{{ url_for('admin_edit',
+                                    student_id=student.StudentID) }}">Edit</a>
+                <a class="btn btn-outline-info btn-sm"
+                   href="{{ url_for('admin_idcard_print',
+                                    student_id=student.StudentID) }}">
+                    Print ID Card
+                </a>
+            </div>
+        </div>
+
+        <div class="row g-4">
+
+            <div class="col-md-7">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0 text-primary">Parent &amp; Contact</h5>
+                    </div>
+                    <div class="card-body">
+                        <dl class="row mb-0">
+                            <dt class="col-sm-4">Parent name</dt>
+                            <dd class="col-sm-8">{{ student.ParentName or '—' }}</dd>
+
+                            <dt class="col-sm-4">Phone</dt>
+                            <dd class="col-sm-8">{{ student.Phone or '—' }}</dd>
+
+                            <dt class="col-sm-4">Email</dt>
+                            <dd class="col-sm-8">
+                                {% if student.ParentEmail %}
+                                    <a href="mailto:{{ student.ParentEmail }}">{{ student.ParentEmail }}</a>
+                                {% else %}—{% endif %}
+                            </dd>
+
+                            <dt class="col-sm-4">Age</dt>
+                            <dd class="col-sm-8">
+                                {{ student.DateOfBirth | age_years }}
+                            </dd>
+
+                            <dt class="col-sm-4">Next year</dt>
+                            <dd class="col-sm-8">
+                                {% if student | is_enrolled %}
+                                    <span class="badge bg-success">
+                                        Enrolled
+                                    </span>
+                                {% else %}
+                                    <span class="badge bg-secondary">
+                                        Not enrolled
+                                    </span>
+                                {% endif %}
+                            </dd>
+                        </dl>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-5">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-header bg-white">
+                        <h5 class="mb-0 text-primary">Mailing Address</h5>
+                    </div>
+                    <div class="card-body">
+                        {% set formatted = student | address %}
+                        {% if formatted %}
+                            <address class="mb-0"
+                                     style="font-family: ui-monospace, SFMono-Regular,
+                                            Menlo, Consolas, monospace;
+                                            white-space: pre-line;">{{ formatted }}</address>
+                        {% else %}
+                            <div class="text-muted small">
+                                No address on file.
+                                <a href="{{ url_for('admin_edit',
+                                                    student_id=student.StudentID) }}">
+                                    Add one
+                                </a>.
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="card shadow-sm border-0 mt-4">
+            <div class="card-header bg-white">
+                <h5 class="mb-0 text-primary">QR Code</h5>
+            </div>
+            <div class="card-body text-center">
+                {% if student.Barcode %}
+                    {% set qr_url = url_for('static',
+                                            filename='qrcodes/' ~ student.Barcode) %}
+                    <a href="{{ qr_url }}" target="_blank" rel="noopener"
+                       download="{{ student.Barcode }}">
+                        <img src="{{ qr_url }}"
+                             alt="QR code for {{ student.StudentID }}"
+                             style="width: 200px; height: 200px;
+                                    border: 1px solid #dee2e6;
+                                    border-radius: 6px; padding: 8px;
+                                    background: #fff;">
+                    </a>
+                    <div class="text-muted small mt-2">
+                        Click to open the full-size PNG.
+                    </div>
+                {% else %}
+                    <div class="text-muted">No QR code generated yet.</div>
+                {% endif %}
+            </div>
+        </div>
+
+    </div>
+</div>
+{% endblock %}

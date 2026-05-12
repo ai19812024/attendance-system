@@ -57,6 +57,11 @@ _CLASS_RE = re.compile(r"^[\w .\-/]{1,32}$", re.UNICODE)
 # Status is a closed set; "All" means "no status filter".
 _VALID_STATUSES = {"All", "Present", "Absent"}
 
+# Enrollment filter — operates on the parent Students sheet of the
+# active workbook. "yes" = only attendance rows from students whose
+# EnrolledNextYear is "Yes"; "no" = the opposite; None = no filter.
+_VALID_ENROLLED = {"all", "yes", "no"}
+
 
 class ReportError(ValueError):
     """Raised when a filter input is invalid."""
@@ -70,6 +75,7 @@ class Filters:
     class_filter: Optional[str]   # None = all classes
     student_id: Optional[str]     # None = all students
     status: Optional[str]         # None = all statuses
+    enrolled_filter: Optional[str] = None   # None / "yes" / "no"
 
 
 # --- Filter parsing ---------------------------------------------------------
@@ -110,12 +116,21 @@ def parse_filters(raw: dict) -> Filters:
     elif status not in _VALID_STATUSES:
         raise ReportError(f"Invalid status: {status!r}.")
 
+    enrolled = (raw.get("enrolled_filter") or "").strip().lower()
+    if not enrolled or enrolled == "all":
+        enrolled_filter = None
+    elif enrolled in _VALID_ENROLLED:
+        enrolled_filter = enrolled
+    else:
+        raise ReportError(f"Invalid enrolled filter: {enrolled!r}.")
+
     return Filters(
         date_from=date_from,
         date_to=date_to,
         class_filter=class_filter,
         student_id=student_id,
         status=status,
+        enrolled_filter=enrolled_filter,
     )
 
 
@@ -235,23 +250,56 @@ def export_xlsx_bytes(filters: Filters) -> tuple[bytes, str]:
 
 
 def _safe_export_filename(filters: Filters) -> str:
-    """Server-built filename — never includes user-controlled strings."""
+    """
+    Server-built filename. Never includes user-controlled strings.
+
+    When the active workbook has an AcademicYear value in its Settings
+    sheet, it's prepended so downloads from different years don't
+    overwrite each other in the admin's Downloads folder.
+    """
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    year_prefix = _safe_year_prefix()
     return (
-        f"attendance_{filters.date_from.isoformat()}_"
+        f"{year_prefix}attendance_{filters.date_from.isoformat()}_"
         f"to_{filters.date_to.isoformat()}_{stamp}.xlsx"
     )
+
+
+_FILENAME_SAFE_RE = re.compile(r"[^A-Za-z0-9_\-]+")
+
+
+def _safe_year_prefix() -> str:
+    """
+    Return 'YYYY-YYYY_' if the active workbook reports a recognisable
+    academic year via its Settings sheet, else ''. Filename-safety is
+    enforced by stripping anything outside [A-Za-z0-9_-].
+    """
+    try:
+        settings = database.get_settings()
+    except Exception:
+        return ""
+    year = (settings.get("AcademicYear") or "").strip()
+    if not year:
+        return ""
+    clean = _FILENAME_SAFE_RE.sub("", year)
+    return f"{clean}_" if clean else ""
 
 
 # --- Internal: row iterator -------------------------------------------------
 
 def _iter_matching_rows(filters: Filters) -> Iterator[dict]:
     """
-    Stream attendance rows matching `filters` from the workbook.
+    Stream attendance rows matching `filters` from the active workbook.
 
     Holds the DB lock for the duration so a concurrent writer cannot
     interleave a partial save mid-iteration. Workbook handle is closed
     in finally to prevent file handle leaks.
+
+    When `filters.enrolled_filter` is set, the Students sheet of the
+    same workbook is consulted once to build an allowed-StudentID set;
+    attendance rows whose StudentID is not in that set are skipped.
+    Both sheets live in the SAME active year file, so this is naturally
+    year-scoped — no cross-year mixing.
     """
     headers = database.ATTENDANCE_HEADERS
     df = filters.date_from
@@ -259,10 +307,13 @@ def _iter_matching_rows(filters: Filters) -> Iterator[dict]:
     cls = filters.class_filter
     sid = filters.student_id
     status = filters.status
+    enrolled = filters.enrolled_filter
 
     with database.get_lock():
         wb = load_workbook(database.get_db_path(), read_only=True)
         try:
+            allowed_ids = _enrolled_id_set(wb, enrolled) if enrolled else None
+
             ws = wb[database.ATTENDANCE_SHEET]
             for raw in ws.iter_rows(min_row=2, values_only=True):
                 if not raw or raw[0] is None:
@@ -281,12 +332,53 @@ def _iter_matching_rows(filters: Filters) -> Iterator[dict]:
                     continue
                 if status and str(row.get("Status") or "").strip() != status:
                     continue
+                if allowed_ids is not None and \
+                        str(row.get("StudentID") or "").strip() not in allowed_ids:
+                    continue
 
                 # Normalize Date back to ISO string for templating/export.
                 row["Date"] = row_date.isoformat()
                 yield row
         finally:
             wb.close()
+
+
+def _enrolled_id_set(wb, want: str) -> set[str]:
+    """
+    Return the set of StudentIDs in the Students sheet whose
+    EnrolledNextYear value matches the filter ("yes" → only enrolled,
+    "no" → only not enrolled). Operates on the workbook handle already
+    held by the caller — no extra disk I/O.
+    """
+    sheet_name = database.STUDENTS_SHEET
+    if sheet_name not in wb.sheetnames:
+        return set()
+
+    ws = wb[sheet_name]
+    headers = [c.value for c in ws[1]]
+    try:
+        id_col   = headers.index("StudentID")
+        flag_col = headers.index("EnrolledNextYear")
+    except ValueError:
+        return set()
+
+    truthy = ("yes", "y", "true", "t", "1", "on", "enrolled")
+    want_enrolled = (want == "yes")
+    out: set[str] = set()
+    for raw in ws.iter_rows(min_row=2, values_only=True):
+        if not raw or len(raw) <= max(id_col, flag_col):
+            continue
+        sid = raw[id_col]
+        if not sid:
+            continue
+        val = raw[flag_col]
+        is_enrolled = (
+            val is True or
+            (isinstance(val, str) and val.strip().lower() in truthy)
+        )
+        if is_enrolled == want_enrolled:
+            out.add(str(sid).strip())
+    return out
 
 
 def _normalize_date(value) -> Optional[date]:
@@ -301,3 +393,16 @@ def _normalize_date(value) -> Optional[date]:
         return date.fromisoformat(str(value).strip())
     except (TypeError, ValueError):
         return None
+
+
+# --- Backward-compatible alias (per AGENTS.md "Functions Required") --------
+
+def export_report(filters: Optional[Filters] = None) -> tuple[bytes, str]:
+    """
+    Alias of export_xlsx_bytes that defaults to "today, all classes" so
+    a caller following AGENTS.md's "export_report()" signature works
+    without constructing a Filters object first.
+    """
+    if filters is None:
+        filters = parse_filters({})
+    return export_xlsx_bytes(filters)

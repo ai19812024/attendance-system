@@ -12,7 +12,19 @@ openpyxl>=3.1,<4.0
 qrcode[pil]>=7.4,<9.0
 
 # --- Phase 4b (WhatsApp Cloud API client) -----------------------------------
+# requests is imported lazily by whatsapp.py — the rest of the app
+# (admin, attendance scan, reports, exports) boots and runs cleanly
+# even without it. Install only if you plan to use WhatsApp send.
 requests>=2.31,<3.0
+
+# --- Optional analytics ----------------------------------------------------
+# CLAUDE.md lists "pandas + openpyxl" as the database tech stack.
+# pandas is not used by the current codebase (openpyxl handles all
+# Excel I/O directly) but is kept here so the dependency list matches
+# the project spec and so future report extensions can import it
+# without surprising the operator. Comment the next line out if you
+# want a leaner install.
+pandas>=2.2.3,<3.0
 
 # --- Phase 4b (WhatsApp integration) ----------------------------------------
 requests>=2.31,<3.0  # For Meta Cloud API calls

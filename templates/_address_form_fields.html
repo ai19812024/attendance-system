@@ -1,0 +1,162 @@
+{# ----------------------------------------------------------------------
+   _address_form_fields.html
+
+   Shared mailing-address sub-form used by both the Add and Edit pages.
+
+   Required caller context:
+     student        : dict   (use {} for empty / add flow)
+     dense          : bool   (true → compact layout for sidebar Add form;
+                              false → full-width layout for Edit page)
+
+   Hidden behaviour:
+     Field maxlengths come from FIELD_LIMITS via the global
+     `field_limits` context processor — keep HTML attributes in sync
+     with the Python validator without manual edits.
+   ---------------------------------------------------------------------- #}
+
+{% set _line1 = student.AddressLine1 or '' %}
+{% set _line2 = student.AddressLine2 or '' %}
+{% set _apt   = student.ApartmentNumber or '' %}
+{% set _city  = student.City or '' %}
+{% set _state = student.State or '' %}
+{% set _zip   = student.ZipCode or '' %}
+{% set _cnty  = student.Country or '' %}
+
+{% if dense %}
+
+<div class="row g-2">
+    <div class="col-12">
+        <label class="form-label small mb-1">
+            Address Line 1 <span class="text-danger">*</span>
+        </label>
+        <input type="text" class="form-control form-control-sm"
+               name="AddressLine1" value="{{ _line1 }}"
+               maxlength="{{ field_limits.AddressLine1.max }}">
+    </div>
+    <div class="col-12">
+        <label class="form-label small mb-1">Address Line 2</label>
+        <input type="text" class="form-control form-control-sm"
+               name="AddressLine2" value="{{ _line2 }}"
+               maxlength="{{ field_limits.AddressLine2.max }}">
+    </div>
+    <div class="col-6">
+        <label class="form-label small mb-1">Apt / Unit</label>
+        <input type="text" class="form-control form-control-sm"
+               name="ApartmentNumber" value="{{ _apt }}"
+               maxlength="{{ field_limits.ApartmentNumber.max }}"
+               pattern="{{ field_limits.ApartmentNumber.pattern }}">
+    </div>
+    <div class="col-6">
+        <label class="form-label small mb-1">
+            ZIP / Postal <span class="text-danger">*</span>
+        </label>
+        <input type="text" class="form-control form-control-sm"
+               name="ZipCode" value="{{ _zip }}"
+               maxlength="{{ field_limits.ZipCode.max }}"
+               pattern="{{ field_limits.ZipCode.pattern }}">
+    </div>
+    <div class="col-6">
+        <label class="form-label small mb-1">
+            City <span class="text-danger">*</span>
+        </label>
+        <input type="text" class="form-control form-control-sm"
+               name="City" value="{{ _city }}"
+               maxlength="{{ field_limits.City.max }}">
+    </div>
+    <div class="col-6">
+        <label class="form-label small mb-1">
+            State / Province <span class="text-danger">*</span>
+        </label>
+        <input type="text" class="form-control form-control-sm"
+               name="State" value="{{ _state }}"
+               maxlength="{{ field_limits.State.max }}">
+    </div>
+    <div class="col-12">
+        <label class="form-label small mb-1">
+            Country <span class="text-danger">*</span>
+        </label>
+        <input type="text" class="form-control form-control-sm"
+               name="Country" value="{{ _cnty }}"
+               maxlength="{{ field_limits.Country.max }}">
+    </div>
+    <div class="col-12 form-text">
+        Required fields are needed only if any address field is filled.
+    </div>
+</div>
+
+{% else %}
+
+<div class="row g-3">
+    <div class="col-md-8">
+        <label for="AddressLine1" class="form-label">
+            Address Line 1 <span class="text-danger small">*</span>
+        </label>
+        <input type="text" class="form-control"
+               id="AddressLine1" name="AddressLine1"
+               value="{{ _line1 }}"
+               maxlength="{{ field_limits.AddressLine1.max }}">
+    </div>
+    <div class="col-md-4">
+        <label for="ApartmentNumber" class="form-label">
+            Apt / Unit <span class="text-muted small">(optional)</span>
+        </label>
+        <input type="text" class="form-control"
+               id="ApartmentNumber" name="ApartmentNumber"
+               value="{{ _apt }}"
+               maxlength="{{ field_limits.ApartmentNumber.max }}"
+               pattern="{{ field_limits.ApartmentNumber.pattern }}">
+    </div>
+</div>
+
+<div class="mt-3">
+    <label for="AddressLine2" class="form-label">
+        Address Line 2 <span class="text-muted small">(optional)</span>
+    </label>
+    <input type="text" class="form-control"
+           id="AddressLine2" name="AddressLine2"
+           value="{{ _line2 }}"
+           maxlength="{{ field_limits.AddressLine2.max }}">
+</div>
+
+<div class="row g-3 mt-1">
+    <div class="col-md-5">
+        <label for="City" class="form-label">
+            City <span class="text-danger small">*</span>
+        </label>
+        <input type="text" class="form-control"
+               id="City" name="City"
+               value="{{ _city }}"
+               maxlength="{{ field_limits.City.max }}">
+    </div>
+    <div class="col-md-4">
+        <label for="State" class="form-label">
+            State / Province <span class="text-danger small">*</span>
+        </label>
+        <input type="text" class="form-control"
+               id="State" name="State"
+               value="{{ _state }}"
+               maxlength="{{ field_limits.State.max }}">
+    </div>
+    <div class="col-md-3">
+        <label for="ZipCode" class="form-label">
+            ZIP / Postal <span class="text-danger small">*</span>
+        </label>
+        <input type="text" class="form-control"
+               id="ZipCode" name="ZipCode"
+               value="{{ _zip }}"
+               maxlength="{{ field_limits.ZipCode.max }}"
+               pattern="{{ field_limits.ZipCode.pattern }}">
+    </div>
+</div>
+
+<div class="mt-3">
+    <label for="Country" class="form-label">
+        Country <span class="text-danger small">*</span>
+    </label>
+    <input type="text" class="form-control"
+           id="Country" name="Country"
+           value="{{ _cnty }}"
+           maxlength="{{ field_limits.Country.max }}">
+</div>
+
+{% endif %}

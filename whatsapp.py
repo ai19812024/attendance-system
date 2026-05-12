@@ -47,10 +47,38 @@ import time
 from dataclasses import dataclass
 from typing import Optional
 
-import requests
-
-
 logger = logging.getLogger(__name__)
+
+# `requests` is imported lazily so the rest of the app can boot — and
+# the core attendance flow can work fully offline — even when the
+# WhatsApp dependency is not installed. CLAUDE.md: "System must work
+# offline locally." The lazy loader returns None if `requests` cannot
+# be imported; every function that needs it surfaces a clean error
+# instead of a hard crash.
+
+_requests_mod = None
+_requests_import_error: Optional[str] = None
+
+
+def _get_requests():
+    """Return the `requests` module on demand, or None if unavailable."""
+    global _requests_mod, _requests_import_error
+    if _requests_mod is not None:
+        return _requests_mod
+    if _requests_import_error is not None:
+        return None
+    try:
+        import requests as _rq
+    except ImportError as exc:
+        _requests_import_error = (
+            "Python package 'requests' is not installed; "
+            "WhatsApp features are disabled. "
+            "Install with: pip install -r requirements.txt"
+        )
+        logger.warning(_requests_import_error)
+        return None
+    _requests_mod = _rq
+    return _requests_mod
 
 # --- Limits -----------------------------------------------------------------
 
@@ -211,20 +239,26 @@ def _api_url(cfg: _Config, suffix: str) -> str:
 
 def _post_messages(cfg: _Config, payload: dict) -> dict:
     """POST to /{phone_number_id}/messages with retry + safe error redaction."""
+    rq = _get_requests()
+    if rq is None:
+        raise ConfigError(
+            "Python package 'requests' is not installed; "
+            "WhatsApp features are disabled."
+        )
     url = _api_url(cfg, f"{cfg.phone_number_id}/messages")
     headers = _build_headers(cfg.token)
 
     for attempt in range(MAX_RETRIES):
         try:
-            resp = requests.post(
+            resp = rq.post(
                 url, json=payload, headers=headers, timeout=REQUEST_TIMEOUT,
             )
-        except requests.Timeout:
+        except rq.Timeout:
             if attempt < MAX_RETRIES - 1:
                 time.sleep(RETRY_BACKOFF[attempt])
                 continue
             raise SendError("Request timed out.") from None
-        except requests.RequestException as exc:
+        except rq.RequestException as exc:
             raise SendError(_redact(f"Network error: {exc}")) from None
 
         if resp.status_code == 429:
@@ -268,12 +302,19 @@ def test_connection() -> dict:
                            "or template).",
                 "details": None}
 
+    rq = _get_requests()
+    if rq is None:
+        return {"ok": False,
+                "message": ("Python package 'requests' is not installed; "
+                            "WhatsApp features are disabled."),
+                "details": None}
+
     url = _api_url(cfg, cfg.phone_number_id)
     try:
-        resp = requests.get(
+        resp = rq.get(
             url, headers=_build_headers(cfg.token), timeout=REQUEST_TIMEOUT,
         )
-    except requests.RequestException as exc:
+    except rq.RequestException as exc:
         return {"ok": False,
                 "message": _redact(f"Network error: {exc}"),
                 "details": None}

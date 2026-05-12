@@ -4,6 +4,23 @@
 
 {% block content %}
 
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0 text-primary">Reports</h3>
+    <div class="text-end">
+        <div class="small text-muted">Academic year</div>
+        {% if active_year_name %}
+            <span class="badge bg-primary">{{ active_year_name }}</span>
+        {% else %}
+            <span class="badge bg-secondary">Legacy file</span>
+        {% endif %}
+        {% if active_year_filename %}
+            <div class="small text-muted mt-1">
+                <code>{{ active_year_filename }}</code>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
 <ul class="nav nav-tabs mb-4">
     <li class="nav-item">
         <a class="nav-link {% if tab == 'attendance' %}active{% endif %}"
@@ -64,6 +81,27 @@
                            placeholder="optional">
                 </div>
             </div>
+
+            <div class="row g-3 mt-1">
+                <div class="col-md-3">
+                    <label class="form-label">Enrollment</label>
+                    <select name="enrolled_filter" class="form-select">
+                        <option value="all"
+                            {% if not filters.enrolled_filter %}selected{% endif %}>
+                            All students
+                        </option>
+                        <option value="yes"
+                            {% if filters.enrolled_filter == 'yes' %}selected{% endif %}>
+                            Enrolled next year
+                        </option>
+                        <option value="no"
+                            {% if filters.enrolled_filter == 'no' %}selected{% endif %}>
+                            Not enrolled
+                        </option>
+                    </select>
+                </div>
+            </div>
+
             <div class="d-flex gap-2 mt-3">
                 <button type="submit" class="btn btn-primary">Apply Filters</button>
                 <a class="btn btn-outline-success"
@@ -71,7 +109,8 @@
                                     date_from=filters.date_from.isoformat(),
                                     date_to=filters.date_to.isoformat(),
                                     class_filter=filters.class_filter or '',
-                                    student_id=filters.student_id or '') }}">
+                                    student_id=filters.student_id or '',
+                                    enrolled_filter=filters.enrolled_filter or '') }}">
                     Export to Excel
                 </a>
             </div>
@@ -209,7 +248,7 @@
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
                         <tr>
-                            <th>DOB</th>
+                            <th>Age</th>
                             <th>StudentID</th>
                             <th>Name</th>
                             <th>Class</th>
@@ -220,7 +259,7 @@
                     <tbody>
                         {% for r in rows %}
                         <tr>
-                            <td>{{ r.DateOfBirth }}</td>
+                            <td>{{ r.DateOfBirth | age_years }}</td>
                             <td><code>{{ r.StudentID }}</code></td>
                             <td>{{ r.Name }}</td>
                             <td>{{ r.Class }}</td>

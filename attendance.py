@@ -31,6 +31,7 @@ from typing import Optional
 from openpyxl import load_workbook
 
 import database
+import students as students_mod
 
 
 # --- Validation -------------------------------------------------------------
@@ -105,7 +106,7 @@ def mark_attendance(raw_student_id: str) -> dict:
             if _already_marked(attendance_ws, student_id, today):
                 return {
                     "status": "duplicate",
-                    "student": student,
+                    "student": _public_student(student),
                     "date": today,
                     "time": None,
                     "message": (
@@ -127,11 +128,26 @@ def mark_attendance(raw_student_id: str) -> dict:
 
     return {
         "status": "present",
-        "student": student,
+        "student": _public_student(student),
         "date": today,
         "time": now_time,
         "message": f"{student['Name']} marked present at {now_time}.",
     }
+
+
+def _public_student(student: dict) -> dict:
+    """
+    Return a copy of a student dict shaped for external responses.
+
+    Drops DateOfBirth (per Phase 8: never expose DOB to attendance/UI
+    consumers) and adds a derived `Age` integer in its place. DOB
+    remains intact in the Excel store for compliance / reporting /
+    government-form generation.
+    """
+    public = dict(student)
+    dob = public.pop("DateOfBirth", None)
+    public["Age"] = students_mod.calculate_age(dob)
+    return public
 
 
 def list_today_attendance(limit: int = 200) -> list[dict]:
@@ -203,3 +219,24 @@ def _row_date_str(cell_value) -> str:
     if isinstance(cell_value, date):
         return cell_value.isoformat()
     return str(cell_value).strip()
+
+
+# --- Backward-compatible alias (per AGENTS.md "Functions Required") --------
+
+def check_duplicate(student_id: str, target_date: Optional[date] = None) -> bool:
+    """
+    Public dedup check used by external scripts. Returns True if the
+    given StudentID already has a Present row for `target_date`
+    (defaults to today). Matches AGENTS.md's "check_duplicate()" name.
+    """
+    sid = (student_id or "").strip()
+    if not sid:
+        return False
+    target_iso = (target_date or date.today()).isoformat()
+    with database.get_lock():
+        wb = load_workbook(database.get_db_path(), read_only=True)
+        try:
+            ws = wb[database.ATTENDANCE_SHEET]
+            return _already_marked(ws, sid, target_iso)
+        finally:
+            wb.close()

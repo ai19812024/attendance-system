@@ -29,11 +29,11 @@
                                id="StudentID"
                                name="StudentID"
                                required
-                               maxlength="32"
-                               pattern="[A-Za-z0-9_\-]{1,32}"
+                               maxlength="{{ field_limits.StudentID.max }}"
+                               pattern="{{ field_limits.StudentID.pattern }}"
                                placeholder="e.g. S0001">
                         <div class="form-text">
-                            Letters, digits, '-' or '_' (max 32).
+                            Letters, digits, '-' or '_' (max {{ field_limits.StudentID.max }}).
                         </div>
                     </div>
 
@@ -44,7 +44,7 @@
                                id="Name"
                                name="Name"
                                required
-                               maxlength="64">
+                               maxlength="{{ field_limits.Name.max }}">
                     </div>
 
                     <div class="mb-3">
@@ -54,7 +54,7 @@
                                id="Class"
                                name="Class"
                                required
-                               maxlength="32"
+                               maxlength="{{ field_limits.Class.max }}"
                                placeholder="e.g. 10-A">
                     </div>
 
@@ -67,7 +67,7 @@
                                id="ParentName"
                                name="ParentName"
                                required
-                               maxlength="64">
+                               maxlength="{{ field_limits.ParentName.max }}">
                     </div>
 
                     <div class="mb-3">
@@ -77,7 +77,8 @@
                                id="Phone"
                                name="Phone"
                                required
-                               maxlength="20"
+                               maxlength="{{ field_limits.Phone.max }}"
+                               pattern="{{ field_limits.Phone.pattern }}"
                                placeholder="e.g. +1 555 123 4567">
                     </div>
 
@@ -91,6 +92,39 @@
                                name="DateOfBirth"
                                max="{{ today_iso or '' }}">
                     </div>
+
+                    <div class="mb-3">
+                        <label for="ParentEmail" class="form-label">
+                            Parent Email <span class="text-muted small">(optional)</span>
+                        </label>
+                        <input type="email"
+                               class="form-control"
+                               id="ParentEmail"
+                               name="ParentEmail"
+                               maxlength="{{ field_limits.ParentEmail.max }}">
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input"
+                               type="checkbox"
+                               id="EnrolledNextYear"
+                               name="EnrolledNextYear"
+                               value="Yes">
+                        <label class="form-check-label" for="EnrolledNextYear">
+                            Enrolled for next academic year
+                        </label>
+                    </div>
+
+                    <details class="mb-3">
+                        <summary class="text-muted small">
+                            Mailing address (optional)
+                        </summary>
+                        <div class="mt-2">
+                            {% with student = {}, dense = True %}
+                                {% include "_address_form_fields.html" %}
+                            {% endwith %}
+                        </div>
+                    </details>
 
                     <button type="submit" class="btn btn-primary w-100">
                         Add Student
@@ -145,14 +179,252 @@
                 </div>
             </div>
         </div>
+
+        <!-- ID Card templates (front + back) -->
+        <div class="card shadow-sm border-0 mt-4">
+            <div class="card-header bg-white">
+                <h5 class="mb-0 text-primary">ID Card Templates</h5>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small mb-3">
+                    Upload one PNG/JPG per side. Overlay positions for
+                    Name, Class, StudentID, QR, photo, and school info
+                    are configurable in
+                    <code>static/id_templates/config.json</code> and
+                    can be tweaked without code changes.
+                </p>
+
+                {% for side in ['front', 'back'] %}
+                {% set st = template_status[side] %}
+                <div class="border rounded p-3 mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <strong class="text-uppercase small">{{ side }}</strong>
+                        {% if st.installed %}
+                            <span class="badge bg-success">Installed</span>
+                        {% else %}
+                            <span class="badge bg-secondary">Not set</span>
+                        {% endif %}
+                    </div>
+
+                    {% if st.installed %}
+                    <div class="text-center mb-2">
+                        <img class="border rounded"
+                             style="max-width: 100%; max-height: 110px;"
+                             src="{{ url_for('static',
+                                              filename=st.url_path) }}?v={{ st.size_bytes }}"
+                             alt="{{ side }} template">
+                        <div class="text-muted small mt-1">
+                            {{ st.filename }}
+                            {% if st.width %}
+                                &middot; {{ st.width }}×{{ st.height }} px
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <form method="POST"
+                          action="{{ url_for('admin_idcard_template_upload') }}"
+                          enctype="multipart/form-data"
+                          autocomplete="off">
+                        <input type="hidden" name="csrf_token"
+                               value="{{ csrf_token }}">
+                        <input type="hidden" name="side" value="{{ side }}">
+                        <div class="d-flex gap-2">
+                            <input type="file"
+                                   class="form-control form-control-sm"
+                                   name="file"
+                                   accept="image/png,image/jpeg"
+                                   required>
+                            <button type="submit"
+                                    class="btn btn-sm btn-outline-primary flex-shrink-0">
+                                Upload
+                            </button>
+                        </div>
+                    </form>
+                </div>
+                {% endfor %}
+
+                <div class="form-text">
+                    Each upload: max 5&nbsp;MB &middot; max 4000 px on a side.
+                </div>
+            </div>
+        </div>
+
+        <!-- School settings (used by the ID-card overlay) -->
+        <div class="card shadow-sm border-0 mt-4">
+            <div class="card-header bg-white">
+                <h5 class="mb-0 text-primary">School Settings</h5>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small mb-3">
+                    Used by the ID-card overlay (front shows the name,
+                    back shows the address) and reusable for future
+                    parent communication.
+                </p>
+                <form method="POST"
+                      action="{{ url_for('admin_idcard_settings') }}"
+                      autocomplete="off">
+                    <input type="hidden" name="csrf_token"
+                           value="{{ csrf_token }}">
+                    <div class="mb-3">
+                        <label class="form-label">School Name</label>
+                        <input type="text" class="form-control"
+                               name="school_name"
+                               value="{{ school_info.name or '' }}"
+                               maxlength="80">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">School Address</label>
+                        <textarea class="form-control"
+                                  name="school_address"
+                                  rows="2" maxlength="200">{{ school_info.address or '' }}</textarea>
+                    </div>
+                    <button type="submit"
+                            class="btn btn-outline-primary w-100">
+                        Save School Info
+                    </button>
+                </form>
+            </div>
+        </div>
     </div>
 
     <!-- Student list -->
     <div class="col-lg-8">
-        <div class="card shadow-sm border-0">
+
+        <!-- Academic Year card -->
+        <div class="card shadow-sm border-0 mb-4">
             <div class="card-header bg-white d-flex justify-content-between align-items-center">
-                <h5 class="mb-0 text-primary">Students</h5>
-                <span class="badge bg-secondary">{{ students|length }}</span>
+                <h5 class="mb-0 text-primary">Academic Year</h5>
+                {% if active_year_name %}
+                    <span class="badge bg-primary">{{ active_year_name }}</span>
+                {% else %}
+                    <span class="badge bg-secondary">Legacy file</span>
+                {% endif %}
+            </div>
+            <div class="card-body">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted mb-1">
+                            Current file
+                        </label>
+                        <div>
+                            <code>{{ active_year_filename }}</code>
+                            {% if year_created_at %}
+                                <span class="text-muted small ms-1">
+                                    · created {{ year_created_at[:10] }}
+                                </span>
+                            {% endif %}
+                        </div>
+                        {% if carried_forward is not none %}
+                        <div class="text-muted small mt-1">
+                            Carried forward
+                            <strong>{{ carried_forward }}</strong>
+                            student(s) from the previous year.
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-6">
+                        <form method="POST"
+                              action="{{ url_for('admin_year_switch') }}"
+                              class="d-flex align-items-end gap-2">
+                            <input type="hidden" name="csrf_token"
+                                   value="{{ csrf_token }}">
+                            <div class="flex-grow-1">
+                                <label class="form-label small text-muted mb-1">
+                                    Switch year
+                                </label>
+                                <select name="filename"
+                                        class="form-select form-select-sm">
+                                    {% for y in available_years %}
+                                        <option value="{{ y.filename }}"
+                                            {% if y.is_active %}selected{% endif %}>
+                                            {% if y.year_name %}
+                                                {{ y.year_name }}
+                                            {% else %}
+                                                Legacy ({{ y.filename }})
+                                            {% endif %}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <button type="submit"
+                                    class="btn btn-sm btn-outline-primary">
+                                Switch
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <hr>
+
+                <form method="POST"
+                      action="{{ url_for('admin_year_new') }}"
+                      onsubmit="return confirm('Start a new academic year? A new Excel file will be created and only enrolled students will be carried forward.');"
+                      class="row g-2 align-items-end">
+                    <input type="hidden" name="csrf_token"
+                           value="{{ csrf_token }}">
+                    <div class="col-md-6">
+                        <label class="form-label small text-muted mb-1">
+                            New academic year
+                        </label>
+                        <input type="text"
+                               class="form-control form-control-sm"
+                               name="year_name"
+                               required
+                               placeholder="e.g. 2025-2026"
+                               pattern="\d{4}-\d{4}">
+                        <div class="form-text">
+                            Format <code>YYYY-YYYY</code>, end = start + 1.
+                            A new file <code>attendance_YYYY_YYYY.xlsx</code>
+                            will be created. Only students flagged
+                            <em>Enrolled for next year</em> are copied.
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <button type="submit"
+                                class="btn btn-success btn-sm w-100">
+                            Start New Academic Year
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h5 class="mb-0 text-primary">Students</h5>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="text-muted small">
+                            {{ enrolled_count }} of {{ total_count }} enrolled
+                        </span>
+                        <form method="GET"
+                              action="{{ url_for('admin') }}"
+                              class="d-flex align-items-center">
+                            <label class="form-label small mb-0 me-2 text-muted">
+                                Filter:
+                            </label>
+                            <select name="enrolled"
+                                    class="form-select form-select-sm"
+                                    onchange="this.form.submit()">
+                                <option value="all"
+                                    {% if enrolled_filter == 'all' %}selected{% endif %}>
+                                    All students
+                                </option>
+                                <option value="yes"
+                                    {% if enrolled_filter == 'yes' %}selected{% endif %}>
+                                    Enrolled next year
+                                </option>
+                                <option value="no"
+                                    {% if enrolled_filter == 'no' %}selected{% endif %}>
+                                    Not enrolled
+                                </option>
+                            </select>
+                        </form>
+                        <span class="badge bg-secondary">{{ students|length }}</span>
+                    </div>
+                </div>
             </div>
             <div class="card-body p-0">
                 {% if students %}
@@ -165,29 +437,43 @@
                                 <th scope="col">Class</th>
                                 <th scope="col">Parent</th>
                                 <th scope="col">Phone</th>
-                                <th scope="col">DOB</th>
+                                <th scope="col">Age</th>
+                                <th scope="col">Next Yr</th>
                                 <th scope="col" class="text-center">QR</th>
+                                <th scope="col" class="text-end">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             {% for s in students %}
-                            <tr>
+                            {% set edit_url = url_for('admin_edit', student_id=s.StudentID) %}
+                            <tr class="row-clickable"
+                                data-href="{{ edit_url }}"
+                                title="Click to edit {{ s.Name }}">
                                 <td><code>{{ s.StudentID }}</code></td>
                                 <td>{{ s.Name }}</td>
                                 <td>{{ s.Class }}</td>
                                 <td>{{ s.ParentName }}</td>
                                 <td>{{ s.Phone }}</td>
                                 <td>
-                                    {% if s.DateOfBirth %}
-                                        <small>{{ s.DateOfBirth }}</small>
+                                    {% set _age = s.DateOfBirth | age %}
+                                    {% if _age is not none %}
+                                        <small>{{ _age }} years</small>
                                     {% else %}
                                         <span class="text-muted small">—</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if s | is_enrolled %}
+                                        <span class="badge bg-success">Enrolled</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary">No</span>
                                     {% endif %}
                                 </td>
                                 <td class="text-center">
                                     {% if s.Barcode %}
                                         {% set qr_url = url_for('static', filename='qrcodes/' ~ s.Barcode) %}
                                         <a href="{{ qr_url }}"
+                                           class="row-action"
                                            target="_blank"
                                            rel="noopener"
                                            download="{{ s.Barcode }}"
@@ -199,6 +485,22 @@
                                     {% else %}
                                         <span class="text-muted small">—</span>
                                     {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <div class="btn-group btn-group-sm">
+                                        <a class="btn btn-outline-primary row-action"
+                                           href="{{ edit_url }}">Edit</a>
+                                        <a class="btn btn-outline-secondary row-action"
+                                           href="{{ url_for('admin_student_detail',
+                                                            student_id=s.StudentID) }}">
+                                            View
+                                        </a>
+                                        <a class="btn btn-outline-secondary row-action"
+                                           href="{{ url_for('admin_idcard_print',
+                                                            student_id=s.StudentID) }}">
+                                            ID Card
+                                        </a>
+                                    </div>
                                 </td>
                             </tr>
                             {% endfor %}
@@ -215,4 +517,24 @@
     </div>
 
 </div>
+
+<script>
+(() => {
+    "use strict";
+    // Make student rows clickable while leaving inner links/buttons
+    // ("Edit", "ID Card", QR thumbnail) routing themselves normally.
+    document.querySelectorAll(".row-clickable").forEach((row) => {
+        row.addEventListener("click", (ev) => {
+            if (ev.target.closest(".row-action")) return;
+            const href = row.dataset.href;
+            if (href) window.location.assign(href);
+        });
+    });
+})();
+</script>
+
+<style>
+    .row-clickable { cursor: pointer; }
+    .row-clickable:hover { background-color: #f1f5f9 !important; }
+</style>
 {% endblock %}
