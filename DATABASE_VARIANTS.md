@@ -1,5 +1,15 @@
 # Database Variants — Roadmap
 
+> **Status — 2026-05-28**
+>
+> Active variant: **Excel** (today's default). **SQLite** is the next planned local upgrade (`PARKED.md` item P-3).
+>
+> **PARKED for later phases — do not start without a trigger event from `PARKED.md`:**
+> - **MS Access adapter** (§3) — only worth building if a paying school deployment requests LAN multi-machine without going cloud.
+> - **Supabase / Postgres cloud adapter** (§5) — only worth building once we have ≥ 3 paying customers asking for multi-campus / SaaS.
+>
+> The Protocol design in §1 is intentionally still here as a finished blueprint, because pulling it out as soon as a trigger fires saves a sprint of design work.
+
 Today the Software uses an Excel workbook (`attendance_<year>.xlsx`) as its only persistence backend. This document plans three additional variants and the **single adapter Protocol** that lets every variant ship from the same codebase:
 
 | Variant | Best for | Concurrency | Networked | Backup |

@@ -21,6 +21,9 @@ param(
   [Parameter(Position = 0)]
   [ValidateSet(
     'all','backend','frontend','stop','restart','health','help',
+    # LAN access — binds both services to 0.0.0.0, opens firewall ports,
+    # and prints the URL other devices on the same WiFi should hit.
+    'lan','lan-stop',
     # Data + user management -- delegates to manage.py.
     'status','backup','show-settings','set-school',
     'set-logo','clear-logo',
@@ -229,14 +232,23 @@ function Start-Frontend {
   $url = 'http://' + $WebHost + ':' + $WebPort
   Write-Step ("starting Next.js on " + $url)
 
-  $env:FLASK_ORIGIN = 'http://' + $AttendanceHost + ':' + $AttendancePort
+  # Backend origin the Next dev rewrite proxies to. When the operator
+  # asked us to bind Flask on 0.0.0.0 we still want the proxy to go to
+  # 127.0.0.1 — Next runs on the same machine as Flask, so localhost is
+  # always the right answer for the in-process proxy. The 0.0.0.0 bind
+  # only matters for inbound connections from other devices.
+  $proxyTarget = 'http://127.0.0.1:' + $AttendancePort
+  $env:FLASK_ORIGIN = $proxyTarget
   $env:PORT         = $WebPort
   $env:HOSTNAME     = $WebHost
 
-  # Start npm via cmd.exe so Start-Process can hand us a real PID
-  # (npm.cmd is a shim that exits immediately otherwise).
+  # Pass -H / -p directly to `next dev` so the env vars are not the
+  # only signal — Next sometimes ignores HOSTNAME in recent versions
+  # but always honours -H. We invoke through cmd.exe so Start-Process
+  # gives us a real PID for npm.cmd (which is otherwise a quick shim).
   $p = Start-Process -FilePath 'cmd.exe' `
-                     -ArgumentList '/c', 'npm', 'run', 'dev' `
+                     -ArgumentList '/c', 'npm', 'run', 'dev', '--', `
+                                   '-H', $WebHost, '-p', $WebPort `
                      -WorkingDirectory (Join-Path $ProjectDir 'apps\web') `
                      -RedirectStandardOutput $FrontLog `
                      -RedirectStandardError  ($FrontLog + '.err') `
@@ -321,6 +333,151 @@ switch ($Command) {
     Write-Host ''
   }
   'health'   { Invoke-Health }
+  'lan' {
+    # ---------------------------------------------------------------
+    # LAN mode — bind Flask + Next.js to 0.0.0.0 so other devices on
+    # the same WiFi can hit them, add inbound firewall rules for both
+    # ports, and print the URL the operator should share.
+    #
+    # SECURITY: this exposes the admin UI on every interface. The site
+    # still requires sign-in + CSRF, but credentials cross the wire in
+    # plain HTTP. For real over-the-air access prefer Tailscale,
+    # Cloudflare Tunnel, or a reverse proxy with TLS — see the
+    # SECURITY_AUDIT.md / PACKAGING_AND_UPGRADES.md docs.
+    # ---------------------------------------------------------------
+    # Adding firewall rules requires admin. If we don't have it, ask
+    # the OS for elevation (single UAC prompt) and re-launch THIS
+    # script in the new elevated PowerShell with `lan` as the argument.
+    # When the operator already runs elevated we skip the relaunch.
+    $isAdmin = ([Security.Principal.WindowsPrincipal] `
+                [Security.Principal.WindowsIdentity]::GetCurrent()
+              ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
+    if (-not $isAdmin) {
+      Write-Host ''
+      Write-Host '  LAN mode needs admin once to open ports 3000 + 5000 in' -ForegroundColor Yellow
+      Write-Host '  Windows Firewall. Re-launching elevated...'             -ForegroundColor Yellow
+      try {
+        Start-Process powershell.exe `
+          -ArgumentList @(
+            '-NoExit',
+            '-ExecutionPolicy', 'Bypass',
+            '-File', $MyInvocation.MyCommand.Path,
+            'lan'
+          ) `
+          -Verb RunAs -WorkingDirectory $ProjectDir | Out-Null
+      } catch {
+        Write-Host '  ! UAC declined. Either accept the prompt or open' -ForegroundColor Red
+        Write-Host  '    Windows Terminal as Administrator and re-run' -ForegroundColor Red
+        Write-Host  '    `.\run.ps1 lan` from there.'                  -ForegroundColor Red
+      }
+      return
+    }
+
+    $AttendanceHost = '0.0.0.0'
+    $WebHost        = '0.0.0.0'
+    $env:ATTENDANCE_HOST = $AttendanceHost
+    $env:WEB_HOST        = $WebHost
+
+    # Stop anything that's already running so we re-bind cleanly.
+    Stop-All
+    Start-Sleep -Seconds 1
+
+    # Add inbound firewall rules. `-ErrorAction Stop` flips the
+    # non-terminating Access-Denied error into something `try/catch`
+    # will actually catch, so we never falsely report "added" on a
+    # PermissionDenied response.
+    function Add-LanFirewallRule([string]$name, [int]$port) {
+      try {
+        $existing = Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue
+        if ($null -ne $existing) {
+          Write-Host ("  - firewall rule already present: " + $name)
+          return
+        }
+        New-NetFirewallRule `
+          -DisplayName $name `
+          -Direction Inbound -Protocol TCP -LocalPort $port `
+          -Action Allow -Profile Private,Domain `
+          -Description 'Smart Attendance System - LAN access' `
+          -ErrorAction Stop | Out-Null
+        Write-Host ("  + firewall rule added: " + $name + " (TCP " + $port + ")") -ForegroundColor Green
+      } catch {
+        Write-Host ("  ! could not add firewall rule '" + $name + "': " + $_.Exception.Message) -ForegroundColor Red
+        Write-Host  '    Run this in an elevated prompt once:'
+        Write-Host ('      New-NetFirewallRule -DisplayName "' + $name + '" -Direction Inbound -Protocol TCP -LocalPort ' + $port + ' -Action Allow -Profile Private,Domain') -ForegroundColor Yellow
+      }
+    }
+    Add-LanFirewallRule 'Smart Attendance - Web'  ([int]$WebPort)
+    Add-LanFirewallRule 'Smart Attendance - API'  ([int]$AttendancePort)
+
+    Start-Backend
+    Start-Frontend
+
+    # Pick the first non-loopback IPv4 on a connected interface as the
+    # LAN address to share. If anything goes wrong (no NICs found,
+    # WMI throws, etc.) we fall back to a generic message.
+    $lanIp = $null
+    try {
+      $lanIp = (Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred `
+                                 -ErrorAction SilentlyContinue |
+                Where-Object { $_.PrefixOrigin -ne 'WellKnown' -and $_.IPAddress -notmatch '^127\.' -and $_.IPAddress -notmatch '^169\.254\.' } |
+                Sort-Object -Property InterfaceMetric |
+                Select-Object -First 1 -ExpandProperty IPAddress)
+    } catch { $lanIp = $null }
+    if (-not $lanIp) { $lanIp = '<your-pc-IP>' }
+
+    Write-Host ''
+    Write-Host '========================================================' -ForegroundColor Green
+    Write-Host '  Smart Attendance System — LAN access ready'             -ForegroundColor Green
+    Write-Host '========================================================' -ForegroundColor Green
+    Write-Host ('  On this PC:        http://127.0.0.1:' + $WebPort)
+    Write-Host ('  From the network:  http://' + $lanIp + ':' + $WebPort)  -ForegroundColor Yellow
+    Write-Host  '  (Share that URL with phones / tablets on the same WiFi.)'
+    Write-Host  ''
+    Write-Host  '  Heads-up: credentials traverse plain HTTP on the LAN.'
+    Write-Host  '  For long-term remote access set up Tailscale or a' -ForegroundColor DarkYellow
+    Write-Host  '  Cloudflare Tunnel with TLS (see PACKAGING_AND_UPGRADES.md).' -ForegroundColor DarkYellow
+    Write-Host  ''
+    Write-Host  '  Stop:              .\run.ps1 stop'
+    Write-Host  '  Remove firewall:   .\run.ps1 lan-stop'
+    Write-Host  ''
+  }
+  'lan-stop' {
+    # Same elevation dance as `lan` — Remove-NetFirewallRule also
+    # needs admin to touch the system store.
+    $isAdmin = ([Security.Principal.WindowsPrincipal] `
+                [Security.Principal.WindowsIdentity]::GetCurrent()
+              ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if (-not $isAdmin) {
+      Write-Host '  Re-launching elevated to remove firewall rules...' -ForegroundColor Yellow
+      try {
+        Start-Process powershell.exe `
+          -ArgumentList @(
+            '-NoExit', '-ExecutionPolicy', 'Bypass',
+            '-File', $MyInvocation.MyCommand.Path, 'lan-stop'
+          ) `
+          -Verb RunAs -WorkingDirectory $ProjectDir | Out-Null
+      } catch { Write-Host '  ! UAC declined.' -ForegroundColor Red }
+      return
+    }
+    Stop-All
+    # Remove both the new and the legacy (en-dash) rule names so we
+    # don't leave stragglers behind after an upgrade.
+    foreach ($n in 'Smart Attendance - Web',
+                   'Smart Attendance - API',
+                   'Smart Attendance — Web',
+                   'Smart Attendance — API') {
+      try {
+        $hit = Get-NetFirewallRule -DisplayName $n -ErrorAction SilentlyContinue
+        if ($null -ne $hit) {
+          Remove-NetFirewallRule -DisplayName $n -ErrorAction Stop
+          Write-Host ("  - firewall rule removed: " + $n)
+        }
+      } catch {
+        Write-Host ("  ! could not remove firewall rule '" + $n + "': " + $_.Exception.Message) -ForegroundColor Yellow
+      }
+    }
+  }
   'help' {
     Get-Content $MyInvocation.MyCommand.Path | Select-Object -First 20 |
       ForEach-Object { Write-Host $_ }

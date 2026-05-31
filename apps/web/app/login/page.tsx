@@ -315,22 +315,24 @@ function LoginForm() {
         </div>
       </main>
 
-      {/* Inline keyframes — kept here so the login bundle is
-          self-contained and we don't pollute global app.css with a
-          one-off animation. Tailwind 4 picks these up via the [...]
-          arbitrary-value bracket syntax above. */}
-      <style jsx global>{`
-        @keyframes fadeUp {
-          from { opacity: 0; transform: translateY(6px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .animate-\\[fadeUp_240ms_ease-out_both\\],
-          .animate-\\[fadeUp_180ms_ease-out_both\\] {
-            animation: none !important;
-          }
-        }
-      `}</style>
+      {/* Inline keyframes — rendered as a plain <style> tag so we don't
+          pull styled-jsx scoping into the file (which would otherwise
+          rewrite every multi-line className= string into invalid
+          JS-string concatenation). Tailwind 4 picks the arbitrary
+          [fadeUp_…] classes up via the bracket-value syntax above. */}
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*="animate-[fadeUp_"] { animation: none !important; }
+}
+          `,
+        }}
+      />
     </div>
   );
 }
@@ -422,18 +424,19 @@ function LeftRail() {
         </div>
       </div>
 
-      <style jsx global>{`
-        @keyframes orb {
-          0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
-          50%      { transform: translate3d(12px, -8px, 0) scale(1.04); }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .animate-\\[orb_18s_ease-in-out_infinite\\],
-          .animate-\\[orb_22s_ease-in-out_-6s_infinite\\] {
-            animation: none !important;
-          }
-        }
-      `}</style>
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
+@keyframes orb {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50%      { transform: translate3d(12px, -8px, 0) scale(1.04); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*="animate-[orb_"] { animation: none !important; }
+}
+          `,
+        }}
+      />
     </aside>
   );
 }

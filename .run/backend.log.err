@@ -1,7 +1,386 @@
-2026-05-31 11:16:18,668 [INFO] Database file: D:\attendance-system\attendance_2025_2026.xlsx
-2026-05-31 11:16:18,669 [INFO] QR codes: D:\attendance-system\static\qrcodes
-2026-05-31 11:16:18,670 [INFO] Attendance module ready: attendance
-2026-05-31 11:16:18,749 [INFO] [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+2026-05-31 12:06:17,437 [INFO] Database file: D:\attendance-system\attendance_2025_2026.xlsx
+2026-05-31 12:06:17,441 [INFO] QR codes: D:\attendance-system\static\qrcodes
+2026-05-31 12:06:17,443 [INFO] Attendance module ready: attendance
+2026-05-31 12:06:18,728 [INFO] [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on all addresses (0.0.0.0)
  * Running on http://127.0.0.1:5000
-2026-05-31 11:16:18,750 [INFO] [33mPress CTRL+C to quit[0m
-2026-05-31 11:16:19,351 [INFO] 127.0.0.1 - - [31/May/2026 11:16:19] "GET / HTTP/1.1" 200 -
+ * Running on http://192.168.4.78:5000
+2026-05-31 12:06:18,731 [INFO] [33mPress CTRL+C to quit[0m
+2026-05-31 12:10:31,447 [INFO] 127.0.0.1 - - [31/May/2026 12:10:31] "[31m[1mGET /api/v1/auth/me HTTP/1.1[0m" 401 -
+2026-05-31 12:10:34,593 [INFO] 127.0.0.1 - - [31/May/2026 12:10:34] "[36mGET /api/v1/branding/logo HTTP/1.1[0m" 304 -
+2026-05-31 12:10:34,647 [INFO] 127.0.0.1 - - [31/May/2026 12:10:34] "[31m[1mGET /api/v1/auth/me HTTP/1.1[0m" 401 -
+2026-05-31 12:10:34,651 [INFO] 127.0.0.1 - - [31/May/2026 12:10:34] "GET /api/v1/branding/logo?v=mpu1cvus HTTP/1.1" 200 -
+2026-05-31 12:10:34,653 [INFO] 127.0.0.1 - - [31/May/2026 12:10:34] "GET /api/v1/branding/hero?v=mpu1cvus HTTP/1.1" 200 -
+2026-05-31 12:10:34,747 [INFO] 127.0.0.1 - - [31/May/2026 12:10:34] "[31m[1mGET /api/v1/auth/me HTTP/1.1[0m" 401 -
+2026-05-31 12:10:47,699 [INFO] 127.0.0.1 - - [31/May/2026 12:10:47] "GET /api/v1/csrf HTTP/1.1" 200 -
+2026-05-31 12:10:48,072 [INFO] 127.0.0.1 - - [31/May/2026 12:10:48] "POST /api/v1/auth/login HTTP/1.1" 200 -
+2026-05-31 12:10:51,014 [INFO] 127.0.0.1 - - [31/May/2026 12:10:51] "GET /api/v1/auth/me HTTP/1.1" 200 -
+2026-05-31 12:10:51,082 [INFO] 127.0.0.1 - - [31/May/2026 12:10:51] "GET /api/v1/auth/me HTTP/1.1" 200 -
+2026-05-31 12:10:51,420 [INFO] 127.0.0.1 - - [31/May/2026 12:10:51] "GET /api/v1/auth/me HTTP/1.1" 200 -
+2026-05-31 12:10:51,438 [INFO] 127.0.0.1 - - [31/May/2026 12:10:51] "GET /api/v1/absences?status=requested HTTP/1.1" 200 -
+2026-05-31 12:10:51,467 [INFO] 127.0.0.1 - - [31/May/2026 12:10:51] "GET /api/v1/tenant HTTP/1.1" 200 -
+2026-05-31 12:10:51,519 [INFO] 127.0.0.1 - - [31/May/2026 12:10:51] "GET /api/v1/auth/me HTTP/1.1" 200 -
+2026-05-31 12:10:51,534 [INFO] 127.0.0.1 - - [31/May/2026 12:10:51] "GET /api/v1/attendance/today HTTP/1.1" 200 -
+2026-05-31 12:10:51,537 [INFO] 127.0.0.1 - - [31/May/2026 12:10:51] "GET /api/v1/branding/logo?v=mpu1d8qv HTTP/1.1" 200 -
+2026-05-31 12:10:51,566 [ERROR] Exception on /api/v1/reports/attendance [GET]
+Traceback (most recent call last):
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "D:\attendance-system\api_v1.py", line 89, in wrapped
+    return view(*args, **kwargs)
+  File "D:\attendance-system\api_v1.py", line 730, in reports_attendance
+    "start":      filters.start.isoformat() if filters.start else None,
+                                               ^^^^^^^^^^^^^
+AttributeError: 'Filters' object has no attribute 'start'
+2026-05-31 12:10:51,583 [INFO] 127.0.0.1 - - [31/May/2026 12:10:51] "[35m[1mGET /api/v1/reports/attendance?start=2026-05-02&end=2026-05-31 HTTP/1.1[0m" 500 -
+2026-05-31 12:10:51,590 [INFO] 127.0.0.1 - - [31/May/2026 12:10:51] "GET /api/v1/absences HTTP/1.1" 200 -
+2026-05-31 12:10:51,626 [INFO] 127.0.0.1 - - [31/May/2026 12:10:51] "GET /api/v1/dashboard HTTP/1.1" 200 -
+2026-05-31 12:10:52,651 [ERROR] Exception on /api/v1/reports/attendance [GET]
+Traceback (most recent call last):
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "D:\attendance-system\api_v1.py", line 89, in wrapped
+    return view(*args, **kwargs)
+  File "D:\attendance-system\api_v1.py", line 730, in reports_attendance
+    "start":      filters.start.isoformat() if filters.start else None,
+                                               ^^^^^^^^^^^^^
+AttributeError: 'Filters' object has no attribute 'start'
+2026-05-31 12:10:52,658 [INFO] 127.0.0.1 - - [31/May/2026 12:10:52] "[35m[1mGET /api/v1/reports/attendance?start=2026-05-02&end=2026-05-31 HTTP/1.1[0m" 500 -
+2026-05-31 12:10:54,723 [ERROR] Exception on /api/v1/reports/attendance [GET]
+Traceback (most recent call last):
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "D:\attendance-system\api_v1.py", line 89, in wrapped
+    return view(*args, **kwargs)
+  File "D:\attendance-system\api_v1.py", line 730, in reports_attendance
+    "start":      filters.start.isoformat() if filters.start else None,
+                                               ^^^^^^^^^^^^^
+AttributeError: 'Filters' object has no attribute 'start'
+2026-05-31 12:10:54,726 [INFO] 127.0.0.1 - - [31/May/2026 12:10:54] "[35m[1mGET /api/v1/reports/attendance?start=2026-05-02&end=2026-05-31 HTTP/1.1[0m" 500 -
+2026-05-31 12:11:06,574 [ERROR] Exception on /api/v1/reports/attendance [GET]
+Traceback (most recent call last):
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "D:\attendance-system\api_v1.py", line 89, in wrapped
+    return view(*args, **kwargs)
+  File "D:\attendance-system\api_v1.py", line 730, in reports_attendance
+    "start":      filters.start.isoformat() if filters.start else None,
+                                               ^^^^^^^^^^^^^
+AttributeError: 'Filters' object has no attribute 'start'
+2026-05-31 12:11:06,586 [INFO] 127.0.0.1 - - [31/May/2026 12:11:06] "[35m[1mGET /api/v1/reports/attendance?start=2026-05-02&end=2026-05-31 HTTP/1.1[0m" 500 -
+2026-05-31 12:11:07,663 [ERROR] Exception on /api/v1/reports/attendance [GET]
+Traceback (most recent call last):
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "D:\attendance-system\api_v1.py", line 89, in wrapped
+    return view(*args, **kwargs)
+  File "D:\attendance-system\api_v1.py", line 730, in reports_attendance
+    "start":      filters.start.isoformat() if filters.start else None,
+                                               ^^^^^^^^^^^^^
+AttributeError: 'Filters' object has no attribute 'start'
+2026-05-31 12:11:07,669 [INFO] 127.0.0.1 - - [31/May/2026 12:11:07] "[35m[1mGET /api/v1/reports/attendance?start=2026-05-02&end=2026-05-31 HTTP/1.1[0m" 500 -
+2026-05-31 12:11:09,750 [ERROR] Exception on /api/v1/reports/attendance [GET]
+Traceback (most recent call last):
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "D:\attendance-system\api_v1.py", line 89, in wrapped
+    return view(*args, **kwargs)
+  File "D:\attendance-system\api_v1.py", line 730, in reports_attendance
+    "start":      filters.start.isoformat() if filters.start else None,
+                                               ^^^^^^^^^^^^^
+AttributeError: 'Filters' object has no attribute 'start'
+2026-05-31 12:11:09,753 [INFO] 127.0.0.1 - - [31/May/2026 12:11:09] "[35m[1mGET /api/v1/reports/attendance?start=2026-05-02&end=2026-05-31 HTTP/1.1[0m" 500 -
+2026-05-31 12:11:12,885 [ERROR] Exception on /api/v1/reports/attendance [GET]
+Traceback (most recent call last):
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "D:\attendance-system\api_v1.py", line 89, in wrapped
+    return view(*args, **kwargs)
+  File "D:\attendance-system\api_v1.py", line 730, in reports_attendance
+    "start":      filters.start.isoformat() if filters.start else None,
+                                               ^^^^^^^^^^^^^
+AttributeError: 'Filters' object has no attribute 'start'
+2026-05-31 12:11:12,889 [INFO] 127.0.0.1 - - [31/May/2026 12:11:12] "[35m[1mGET /api/v1/reports/attendance HTTP/1.1[0m" 500 -
+2026-05-31 12:11:12,916 [ERROR] Exception on /api/v1/reports/attendance [GET]
+Traceback (most recent call last):
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "D:\attendance-system\api_v1.py", line 89, in wrapped
+    return view(*args, **kwargs)
+  File "D:\attendance-system\api_v1.py", line 730, in reports_attendance
+    "start":      filters.start.isoformat() if filters.start else None,
+                                               ^^^^^^^^^^^^^
+AttributeError: 'Filters' object has no attribute 'start'
+2026-05-31 12:11:12,921 [INFO] 127.0.0.1 - - [31/May/2026 12:11:12] "[35m[1mGET /api/v1/reports/attendance?start=2026-05-24&end=2026-05-31 HTTP/1.1[0m" 500 -
+2026-05-31 12:11:14,002 [ERROR] Exception on /api/v1/reports/attendance [GET]
+Traceback (most recent call last):
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "D:\attendance-system\api_v1.py", line 89, in wrapped
+    return view(*args, **kwargs)
+  File "D:\attendance-system\api_v1.py", line 730, in reports_attendance
+    "start":      filters.start.isoformat() if filters.start else None,
+                                               ^^^^^^^^^^^^^
+AttributeError: 'Filters' object has no attribute 'start'
+2026-05-31 12:11:14,010 [INFO] 127.0.0.1 - - [31/May/2026 12:11:14] "[35m[1mGET /api/v1/reports/attendance?start=2026-05-24&end=2026-05-31 HTTP/1.1[0m" 500 -
+2026-05-31 12:11:38,712 [INFO] 127.0.0.1 - - [31/May/2026 12:11:38] "GET /api/v1/tenant HTTP/1.1" 200 -
+2026-05-31 12:11:38,747 [INFO] 127.0.0.1 - - [31/May/2026 12:11:38] "GET /api/v1/absences?status=requested HTTP/1.1" 200 -
+2026-05-31 12:11:38,792 [INFO] 127.0.0.1 - - [31/May/2026 12:11:38] "GET /api/v1/attendance/today HTTP/1.1" 200 -
+2026-05-31 12:11:38,835 [ERROR] Exception on /api/v1/reports/attendance [GET]
+Traceback (most recent call last):
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "D:\attendance-system\api_v1.py", line 89, in wrapped
+    return view(*args, **kwargs)
+  File "D:\attendance-system\api_v1.py", line 730, in reports_attendance
+    "start":      filters.start.isoformat() if filters.start else None,
+                                               ^^^^^^^^^^^^^
+AttributeError: 'Filters' object has no attribute 'start'
+2026-05-31 12:11:38,843 [INFO] 127.0.0.1 - - [31/May/2026 12:11:38] "[35m[1mGET /api/v1/reports/attendance?start=2026-05-24&end=2026-05-31 HTTP/1.1[0m" 500 -
+2026-05-31 12:12:23,434 [INFO] 127.0.0.1 - - [31/May/2026 12:12:23] "GET /api/v1/tenant HTTP/1.1" 200 -
+2026-05-31 12:12:23,464 [INFO] 127.0.0.1 - - [31/May/2026 12:12:23] "GET /api/v1/absences?status=requested HTTP/1.1" 200 -
+2026-05-31 12:12:23,521 [INFO] 127.0.0.1 - - [31/May/2026 12:12:23] "GET /api/v1/attendance/today HTTP/1.1" 200 -
+2026-05-31 12:12:23,548 [ERROR] Exception on /api/v1/reports/attendance [GET]
+Traceback (most recent call last):
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "D:\attendance-system\api_v1.py", line 89, in wrapped
+    return view(*args, **kwargs)
+  File "D:\attendance-system\api_v1.py", line 730, in reports_attendance
+    "start":      filters.start.isoformat() if filters.start else None,
+                                               ^^^^^^^^^^^^^
+AttributeError: 'Filters' object has no attribute 'start'
+2026-05-31 12:12:23,556 [INFO] 127.0.0.1 - - [31/May/2026 12:12:23] "[35m[1mGET /api/v1/reports/attendance?start=2026-05-24&end=2026-05-31 HTTP/1.1[0m" 500 -
+2026-05-31 12:12:24,631 [ERROR] Exception on /api/v1/reports/attendance [GET]
+Traceback (most recent call last):
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "D:\attendance-system\api_v1.py", line 89, in wrapped
+    return view(*args, **kwargs)
+  File "D:\attendance-system\api_v1.py", line 730, in reports_attendance
+    "start":      filters.start.isoformat() if filters.start else None,
+                                               ^^^^^^^^^^^^^
+AttributeError: 'Filters' object has no attribute 'start'
+2026-05-31 12:12:24,635 [INFO] 127.0.0.1 - - [31/May/2026 12:12:24] "[35m[1mGET /api/v1/reports/attendance?start=2026-05-24&end=2026-05-31 HTTP/1.1[0m" 500 -
+2026-05-31 12:12:26,250 [INFO] 127.0.0.1 - - [31/May/2026 12:12:26] "GET /api/v1/csrf HTTP/1.1" 200 -
+2026-05-31 12:12:26,308 [INFO] 127.0.0.1 - - [31/May/2026 12:12:26] "POST /api/v1/auth/logout HTTP/1.1" 200 -
+2026-05-31 12:12:26,607 [INFO] 127.0.0.1 - - [31/May/2026 12:12:26] "[36mGET /api/v1/branding/logo HTTP/1.1[0m" 304 -
+2026-05-31 12:12:26,668 [INFO] 127.0.0.1 - - [31/May/2026 12:12:26] "[31m[1mGET /api/v1/auth/me HTTP/1.1[0m" 401 -
+2026-05-31 12:12:26,676 [INFO] 127.0.0.1 - - [31/May/2026 12:12:26] "GET /api/v1/branding/hero?v=mpu1faaf HTTP/1.1" 200 -
+2026-05-31 12:12:26,677 [INFO] 127.0.0.1 - - [31/May/2026 12:12:26] "GET /api/v1/branding/logo?v=mpu1faaf HTTP/1.1" 200 -
+2026-05-31 12:12:26,738 [INFO] 127.0.0.1 - - [31/May/2026 12:12:26] "[31m[1mGET /api/v1/auth/me HTTP/1.1[0m" 401 -
+2026-05-31 12:15:35,314 [INFO] 127.0.0.1 - - [31/May/2026 12:15:35] "GET /api/v1/csrf HTTP/1.1" 200 -
+2026-05-31 12:15:35,740 [INFO] 127.0.0.1 - - [31/May/2026 12:15:35] "POST /api/v1/auth/login HTTP/1.1" 200 -
+2026-05-31 12:15:35,985 [INFO] 127.0.0.1 - - [31/May/2026 12:15:35] "GET /api/v1/auth/me HTTP/1.1" 200 -
+2026-05-31 12:15:36,025 [INFO] 127.0.0.1 - - [31/May/2026 12:15:36] "GET /api/v1/auth/me HTTP/1.1" 200 -
+2026-05-31 12:15:36,114 [INFO] 127.0.0.1 - - [31/May/2026 12:15:36] "[36mGET /api/v1/branding/logo HTTP/1.1[0m" 304 -
+2026-05-31 12:15:36,212 [INFO] 127.0.0.1 - - [31/May/2026 12:15:36] "GET /api/v1/auth/me HTTP/1.1" 200 -
+2026-05-31 12:15:36,244 [INFO] 127.0.0.1 - - [31/May/2026 12:15:36] "GET /api/v1/tenant HTTP/1.1" 200 -
+2026-05-31 12:15:36,268 [INFO] 127.0.0.1 - - [31/May/2026 12:15:36] "GET /api/v1/absences?status=requested HTTP/1.1" 200 -
+2026-05-31 12:15:36,303 [INFO] 127.0.0.1 - - [31/May/2026 12:15:36] "GET /api/v1/attendance/today HTTP/1.1" 200 -
+2026-05-31 12:15:36,322 [INFO] 127.0.0.1 - - [31/May/2026 12:15:36] "GET /api/v1/auth/me HTTP/1.1" 200 -
+2026-05-31 12:15:36,354 [INFO] 127.0.0.1 - - [31/May/2026 12:15:36] "GET /api/v1/branding/logo?v=mpu1jci9 HTTP/1.1" 200 -
+2026-05-31 12:15:36,370 [INFO] 127.0.0.1 - - [31/May/2026 12:15:36] "GET /api/v1/absences HTTP/1.1" 200 -
+2026-05-31 12:15:36,394 [ERROR] Exception on /api/v1/reports/attendance [GET]
+Traceback (most recent call last):
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "D:\attendance-system\api_v1.py", line 89, in wrapped
+    return view(*args, **kwargs)
+  File "D:\attendance-system\api_v1.py", line 730, in reports_attendance
+    "start":      filters.start.isoformat() if filters.start else None,
+                                               ^^^^^^^^^^^^^
+AttributeError: 'Filters' object has no attribute 'start'
+2026-05-31 12:15:36,400 [INFO] 127.0.0.1 - - [31/May/2026 12:15:36] "[35m[1mGET /api/v1/reports/attendance?start=2026-05-02&end=2026-05-31 HTTP/1.1[0m" 500 -
+2026-05-31 12:15:36,423 [INFO] 127.0.0.1 - - [31/May/2026 12:15:36] "GET /api/v1/dashboard HTTP/1.1" 200 -
+2026-05-31 12:15:37,478 [ERROR] Exception on /api/v1/reports/attendance [GET]
+Traceback (most recent call last):
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "D:\attendance-system\api_v1.py", line 89, in wrapped
+    return view(*args, **kwargs)
+  File "D:\attendance-system\api_v1.py", line 730, in reports_attendance
+    "start":      filters.start.isoformat() if filters.start else None,
+                                               ^^^^^^^^^^^^^
+AttributeError: 'Filters' object has no attribute 'start'
+2026-05-31 12:15:37,486 [INFO] 127.0.0.1 - - [31/May/2026 12:15:37] "[35m[1mGET /api/v1/reports/attendance?start=2026-05-02&end=2026-05-31 HTTP/1.1[0m" 500 -
+2026-05-31 12:15:39,574 [ERROR] Exception on /api/v1/reports/attendance [GET]
+Traceback (most recent call last):
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "D:\attendance-system\api_v1.py", line 89, in wrapped
+    return view(*args, **kwargs)
+  File "D:\attendance-system\api_v1.py", line 730, in reports_attendance
+    "start":      filters.start.isoformat() if filters.start else None,
+                                               ^^^^^^^^^^^^^
+AttributeError: 'Filters' object has no attribute 'start'
+2026-05-31 12:15:39,578 [INFO] 127.0.0.1 - - [31/May/2026 12:15:39] "[35m[1mGET /api/v1/reports/attendance?start=2026-05-02&end=2026-05-31 HTTP/1.1[0m" 500 -
+2026-05-31 12:18:55,444 [INFO] 127.0.0.1 - - [31/May/2026 12:18:55] "GET /api/v1/tenant HTTP/1.1" 200 -
+2026-05-31 12:18:55,466 [INFO] 127.0.0.1 - - [31/May/2026 12:18:55] "GET /api/v1/attendance/today HTTP/1.1" 200 -
+2026-05-31 12:18:55,514 [INFO] 127.0.0.1 - - [31/May/2026 12:18:55] "GET /api/v1/absences?status=requested HTTP/1.1" 200 -
+2026-05-31 12:18:55,570 [INFO] 127.0.0.1 - - [31/May/2026 12:18:55] "GET /api/v1/absences HTTP/1.1" 200 -
+2026-05-31 12:18:55,674 [ERROR] Exception on /api/v1/reports/attendance [GET]
+Traceback (most recent call last):
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "D:\attendance-system\api_v1.py", line 89, in wrapped
+    return view(*args, **kwargs)
+  File "D:\attendance-system\api_v1.py", line 730, in reports_attendance
+    "start":      filters.start.isoformat() if filters.start else None,
+                                               ^^^^^^^^^^^^^
+AttributeError: 'Filters' object has no attribute 'start'
+2026-05-31 12:18:55,683 [INFO] 127.0.0.1 - - [31/May/2026 12:18:55] "[35m[1mGET /api/v1/reports/attendance?start=2026-05-02&end=2026-05-31 HTTP/1.1[0m" 500 -
+2026-05-31 12:18:55,702 [INFO] 127.0.0.1 - - [31/May/2026 12:18:55] "GET /api/v1/dashboard HTTP/1.1" 200 -
+2026-05-31 12:18:56,760 [ERROR] Exception on /api/v1/reports/attendance [GET]
+Traceback (most recent call last):
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "D:\attendance-system\api_v1.py", line 89, in wrapped
+    return view(*args, **kwargs)
+  File "D:\attendance-system\api_v1.py", line 730, in reports_attendance
+    "start":      filters.start.isoformat() if filters.start else None,
+                                               ^^^^^^^^^^^^^
+AttributeError: 'Filters' object has no attribute 'start'
+2026-05-31 12:18:56,767 [INFO] 127.0.0.1 - - [31/May/2026 12:18:56] "[35m[1mGET /api/v1/reports/attendance?start=2026-05-02&end=2026-05-31 HTTP/1.1[0m" 500 -
+2026-05-31 12:22:05,131 [INFO] 127.0.0.1 - - [31/May/2026 12:22:05] "GET /api/v1/tenant HTTP/1.1" 200 -
+2026-05-31 12:22:05,157 [INFO] 127.0.0.1 - - [31/May/2026 12:22:05] "GET /api/v1/attendance/today HTTP/1.1" 200 -
+2026-05-31 12:22:05,215 [INFO] 127.0.0.1 - - [31/May/2026 12:22:05] "GET /api/v1/absences?status=requested HTTP/1.1" 200 -
+2026-05-31 12:22:05,234 [INFO] 127.0.0.1 - - [31/May/2026 12:22:05] "GET /api/v1/absences HTTP/1.1" 200 -
+2026-05-31 12:22:05,281 [ERROR] Exception on /api/v1/reports/attendance [GET]
+Traceback (most recent call last):
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "D:\attendance-system\.venv\Lib\site-packages\flask\app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "D:\attendance-system\api_v1.py", line 89, in wrapped
+    return view(*args, **kwargs)
+  File "D:\attendance-system\api_v1.py", line 730, in reports_attendance
+    "start":      filters.start.isoformat() if filters.start else None,
+                                               ^^^^^^^^^^^^^
+AttributeError: 'Filters' object has no attribute 'start'
+2026-05-31 12:22:05,293 [INFO] 127.0.0.1 - - [31/May/2026 12:22:05] "[35m[1mGET /api/v1/reports/attendance?start=2026-05-02&end=2026-05-31 HTTP/1.1[0m" 500 -
+2026-05-31 12:22:05,308 [INFO] 127.0.0.1 - - [31/May/2026 12:22:05] "GET /api/v1/dashboard HTTP/1.1" 200 -
