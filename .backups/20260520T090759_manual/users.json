@@ -1,0 +1,22 @@
+{
+  "users": [
+    {
+      "id": "u_49d026ab4bf7",
+      "email": "admin@school.local",
+      "name": "Site Administrator",
+      "role": "admin",
+      "password_hash": "pbkdf2_sha256$200000$alNoW470zFop/lLWHouT4g==$xy4p3H0FD0vh1cxwPA/X/BHalz43RROt5gUJePAkWcQ=",
+      "created_at": "2026-05-18T19:51:40",
+      "must_change_password": false
+    },
+    {
+      "id": "u_64bbfa19f713",
+      "email": "teacher@school.local",
+      "name": "Teacher",
+      "role": "teacher",
+      "password_hash": "pbkdf2_sha256$200000$nxuk5wYqeQD74Iowskv3xw==$f4orMMgeNVwf8MMKhv3jl0yKh4TJjQtNDe/OXxk7UZc=",
+      "created_at": "2026-05-18T19:51:41",
+      "must_change_password": false
+    }
+  ]
+}

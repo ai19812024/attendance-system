@@ -57,7 +57,12 @@ from flask import (
     url_for,
 )
 
+from datetime import timedelta
+from typing import Optional
+
+import api_v1
 import attendance
+import auth
 import cards
 import database
 import idcard
@@ -114,10 +119,19 @@ def create_app() -> Flask:
     app.config.update(
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
+        PERMANENT_SESSION_LIFETIME=timedelta(days=7),
     )
 
     # Make sure the Excel "database" exists before the first request.
     database.init_db()
+
+    # Bootstrap the user store (seeds the default admin on first boot
+    # and logs the temporary password as a WARNING so the operator
+    # sees it once during startup).
+    auth.load_users()
+
+    # JSON API for the v2 Next.js frontend (mounted at /api/v1/*).
+    app.register_blueprint(api_v1.bp)
 
     # Expose CSRF token to all templates as `csrf_token`.
     @app.context_processor
@@ -201,6 +215,13 @@ def register_routes(app: Flask) -> None:
 
         settings = database.get_settings()
         active_filename = database.get_active_year_filename()
+
+        # Rehydrate any in-flight Add-Student form that failed
+        # validation, so the operator doesn't lose what they typed.
+        # Pop on read — refreshing the page clears the highlight.
+        form_data   = session.pop("admin_add_form", None) or {}
+        error_field = session.pop("admin_add_error_field", None)
+
         return render_template(
             "admin.html",
             students=shown,
@@ -216,6 +237,8 @@ def register_routes(app: Flask) -> None:
             active_year_name=settings.get("AcademicYear") or "",
             carried_forward=settings.get("CarriedForwardCount"),
             year_created_at=settings.get("CreatedAt"),
+            form_data=form_data,
+            error_field=error_field,
         )
 
     # --- Attendance scanning -----------------------------------------------
@@ -280,6 +303,34 @@ def register_routes(app: Flask) -> None:
 
     # --- Admin -------------------------------------------------------------
 
+    # Field names we accept from the Add Student form. Anything else
+    # in the POST (e.g. csrf_token, accidental extras) is dropped on
+    # the floor so we don't echo it back into the next page render.
+    _ADD_STUDENT_ECHO_FIELDS: tuple[str, ...] = (
+        "StudentID", "Name", "Class", "ParentName", "Phone",
+        "DateOfBirth", "ParentEmail", "EnrolledNextYear",
+        "AddressLine1", "AddressLine2", "ApartmentNumber",
+        "City", "State", "ZipCode", "Country",
+    )
+
+    def _stash_add_student_form(
+        form_mapping, error_field: Optional[str] = None,
+    ) -> None:
+        """
+        Persist the submitted Add-Student values on the session so the
+        next /admin GET can rehydrate the form. CSRF tokens are never
+        round-tripped — a fresh one is issued on the next render.
+        """
+        echo = {
+            f: (form_mapping.get(f) or "").strip()
+            for f in _ADD_STUDENT_ECHO_FIELDS
+        }
+        session["admin_add_form"] = echo
+        if error_field:
+            session["admin_add_error_field"] = error_field
+        else:
+            session.pop("admin_add_error_field", None)
+
     @app.route("/admin/add", methods=["POST"])
     def admin_add():
         # CSRF check first — reject before touching any storage.
@@ -296,10 +347,18 @@ def register_routes(app: Flask) -> None:
                 "success",
             )
         except students.ValidationError as exc:
+            # Re-render the admin page with the values the operator
+            # typed so they don't have to start over. The CSRF token is
+            # never echoed back — the next page load gets a fresh one.
+            _stash_add_student_form(
+                request.form,
+                error_field=getattr(exc, "field", None),
+            )
             flash(str(exc), "danger")
         except Exception:
             # Don't leak internal details to the user; log for the admin.
             app.logger.exception("Failed to add student")
+            _stash_add_student_form(request.form, error_field=None)
             flash("Something went wrong saving the student.", "danger")
 
         return redirect(url_for("admin"))

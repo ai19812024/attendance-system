@@ -49,6 +49,8 @@ from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
 
 import database
 
+logger = logging.getLogger(__name__)
+
 
 def _logger() -> logging.Logger:
     """Module logger, lazily created so import order doesn't matter."""
@@ -72,6 +74,19 @@ _PHOTOS_DIR.mkdir(parents=True, exist_ok=True)
 MAX_TEMPLATE_BYTES:    int = 5 * 1024 * 1024     # 5 MB per side
 MAX_TEMPLATE_DIMENSION:int = 4000                # px on either side
 MAX_PHOTO_BYTES:       int = 2 * 1024 * 1024     # 2 MB per student photo
+MAX_PHOTO_DIMENSION:   int = 6000                # px on either side
+# Hard ceiling on rendered text after `{placeholder}` substitution.
+# A malicious / typo'd template like ``{name:>1000000}`` would otherwise
+# expand to a 1 MB string and explode font metrics. Plenty of room
+# for a 60-char school name + parent info.
+MAX_TEXT_AFTER_SUBSTITUTION: int = 240
+
+# Decompression-bomb protection. PIL ships with MAX_IMAGE_PIXELS at
+# ~90M; our largest legitimate image is the 4000 px template
+# (16M pixels), so we lock the global ceiling just above that and
+# rely on per-call dimension checks for the rest. Set ONCE at module
+# import; Pillow respects the most recently set value.
+Image.MAX_IMAGE_PIXELS = MAX_TEMPLATE_DIMENSION * MAX_TEMPLATE_DIMENSION + 1
 
 ALLOWED_FORMATS: dict[str, str] = {              # PIL.format → file extension
     "PNG":  "png",
@@ -254,6 +269,17 @@ def save_template(side: str, stream, *, filename_hint: str = "") -> Path:
     except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise TemplateError("Uploaded file failed to decode.") from exc
     try:
+        # Force pixel decode now so the MAX_IMAGE_PIXELS guard fires
+        # before we touch `img.size`. Catch bomb errors explicitly so
+        # we return a friendly TemplateError instead of a 500.
+        try:
+            img.load()
+        except Image.DecompressionBombError as exc:
+            raise TemplateError(
+                "Template image exceeds the decompression safety limit."
+            ) from exc
+        if min(img.size) < 1:
+            raise TemplateError("Template image has zero size.")
         if max(img.size) > MAX_TEMPLATE_DIMENSION:
             raise TemplateError(
                 f"Template is too large "
@@ -323,11 +349,42 @@ def save_config(config: dict) -> None:
 
 
 def update_school_info(name: str, address: str) -> dict:
-    """Convenience: read config, update school fields, save, return new."""
+    """
+    Persist the school name + address to BOTH stores:
+
+    1. ``static/id_templates/config.json`` — used to render the
+       overlay on physical ID cards.
+    2. The Settings sheet inside the active workbook — used by
+       ``/api/v1/tenant`` to power the sidebar, dashboard greeting,
+       and parent portal salutation.
+
+    Keeping them in sync means the operator can rename the school from
+    EITHER the legacy /admin "Save School Info" form or the Next.js
+    /settings card and see the change reflected everywhere.
+    """
+    clean_name    = (name or "").strip()[:80]
+    clean_address = (address or "").strip()[:200]
+
     cfg = load_config()
-    cfg["school"]["name"]    = (name or "").strip()[:80]
-    cfg["school"]["address"] = (address or "").strip()[:200]
+    cfg["school"]["name"]    = clean_name
+    cfg["school"]["address"] = clean_address
     save_config(cfg)
+
+    # Mirror into the year-scoped Settings sheet so the v2 frontend
+    # picks it up on the next /api/v1/tenant refresh. Best-effort —
+    # if the sheet write fails (e.g. workbook locked) we still keep
+    # the config.json change so ID-card rendering isn't blocked.
+    try:
+        database.set_setting("SchoolName",    clean_name)
+        database.set_setting("SchoolAddress", clean_address)
+    except Exception:
+        logger.warning(
+            "update_school_info: Settings-sheet sync failed; "
+            "config.json still updated. Re-save from /settings if "
+            "the sidebar doesn't refresh.",
+            exc_info=True,
+        )
+
     return cfg
 
 
@@ -413,10 +470,20 @@ def _build_substitution_ctx(student: dict, config: dict) -> "_DefaultDict":
 
 def _render_text(canvas, element, student, ctx, sid):
     raw_value = str(element.get("value", ""))
+    # `format_map` is necessary to support `{name}` substitutions, but
+    # it accepts arbitrary format-spec syntax (`{name:>1000000}`) that
+    # can explode strings. We disarm that two ways:
+    #   1. The raw template is capped to the same hard ceiling (any
+    #      runaway spec would have to fit inside the field anyway).
+    #   2. The post-substitution string is truncated again, defensively.
+    if len(raw_value) > MAX_TEXT_AFTER_SUBSTITUTION:
+        raw_value = raw_value[:MAX_TEXT_AFTER_SUBSTITUTION]
     try:
         text = raw_value.format_map(ctx)
     except (KeyError, IndexError, ValueError):
         text = raw_value
+    if len(text) > MAX_TEXT_AFTER_SUBSTITUTION:
+        text = text[: MAX_TEXT_AFTER_SUBSTITUTION - 1] + "…"
     if not text:
         return
     size = int(element.get("size", 28))
@@ -483,10 +550,16 @@ def _render_photo(canvas, element, student, ctx, sid):
     y = int(element.get("y", 0))
 
     photo = _find_student_photo(sid)
-    if photo is not None:
+    if photo is not None and _photo_is_safe(photo):
         try:
             with Image.open(photo) as src:
+                src.load()  # force decode under MAX_IMAGE_PIXELS guard
                 src = src.convert("RGB")
+                if src.width < 1 or src.height < 1:
+                    raise OSError("zero-dim photo")
+                if (src.width > MAX_PHOTO_DIMENSION
+                        or src.height > MAX_PHOTO_DIMENSION):
+                    raise OSError("photo too large")
                 # Cover-fit + center crop into target rect.
                 src_ratio = src.width / src.height
                 tgt_ratio = width / height
@@ -510,8 +583,9 @@ def _render_photo(canvas, element, student, ctx, sid):
                 finally:
                     resized.close()
             return
-        except (UnidentifiedImageError, OSError):
-            pass  # fall through to placeholder
+        except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+            _logger().warning("Skipping unreadable photo for %s", sid)
+            # fall through to placeholder
 
     # Placeholder: rounded-rect-ish frame + simple silhouette icon.
     draw = ImageDraw.Draw(canvas)
@@ -686,7 +760,13 @@ def _open_card_canvas(side: str) -> Image.Image:
     bg = Image.new("RGB", (CARD_W, CARD_H), (255, 255, 255))
     try:
         with Image.open(tpl) as src:
+            # Force decoding while MAX_IMAGE_PIXELS guard is active —
+            # without an explicit load() PIL may defer decoding and
+            # bypass the cap.
+            src.load()
             src = src.convert("RGB")
+            if src.width < 1 or src.height < 1:
+                raise CardError(f"{side} template has zero-size image.")
             scale = min(CARD_W / src.width, CARD_H / src.height)
             new_w = max(1, int(src.width * scale))
             new_h = max(1, int(src.height * scale))
@@ -697,6 +777,12 @@ def _open_card_canvas(side: str) -> Image.Image:
                           (CARD_H - new_h) // 2))
             finally:
                 resized.close()
+    except CardError:
+        bg.close()
+        raise
+    except Image.DecompressionBombError as exc:
+        bg.close()
+        raise CardError(f"{side} template exceeds decompression limits.") from exc
     except Exception:
         bg.close()
         raise
@@ -718,8 +804,26 @@ def _find_student_photo(sid: str) -> Optional[Path]:
     for ext in ("png", "jpg", "jpeg"):
         p = _PHOTOS_DIR / f"{sid}.{ext}"
         if p.exists():
+            # Refuse to traverse outside the configured photos dir even
+            # if a symlink farm tried to redirect us. `resolve` collapses
+            # `..` and symlinks; the relative_to() raises ValueError on
+            # escape, which we treat as "no photo".
+            try:
+                p.resolve().relative_to(_PHOTOS_DIR.resolve())
+            except (ValueError, OSError):
+                return None
             return p
     return None
+
+
+def _photo_is_safe(path: Path) -> bool:
+    """Cheap pre-decode size check before handing bytes to PIL."""
+    try:
+        if path.stat().st_size > MAX_PHOTO_BYTES:
+            return False
+    except OSError:
+        return False
+    return True
 
 
 def _require_valid_id(sid) -> str:

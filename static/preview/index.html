@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Attendance OS — Preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* ------------ Design tokens (mirrors ATTENDANCE_OS_DESIGN.md §3) ------------ */
+:root {
+  --c-brand-50:  #EEF3FF;
+  --c-brand-100: #DCE6FF;
+  --c-brand-300: #8EA8FF;
+  --c-brand-500: #2E5BFF;
+  --c-brand-700: #1F3FB0;
+  --c-brand-900: #0E1F66;
+
+  --c-bg:        #FAFAF7;
+  --c-surface:   #FFFFFF;
+  --c-surface-2: #F4F4F0;
+  --c-border:    #E6E6E0;
+  --c-border-strong: #C7C7C0;
+  --c-text-1:    #16181D;
+  --c-text-2:    #4A4F58;
+  --c-text-3:    #7A7F8A;
+
+  --c-success-50:  #E8F6EE;
+  --c-success-500: #1F8C50;
+  --c-warning-50:  #FFF7E2;
+  --c-warning-500: #C58A12;
+  --c-error-50:    #FCEBEB;
+  --c-error-500:   #B23C3C;
+  --c-info-50:     #EBF1FA;
+  --c-info-500:    #2A6FB8;
+
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 14px;
+
+  --e1: 0 1px 2px rgba(20,24,40,0.04);
+  --e2: 0 4px 12px rgba(20,24,40,0.06);
+  --e3: 0 12px 32px rgba(20,24,40,0.10);
+
+  --motion-fast: 120ms cubic-bezier(0.2, 0, 0, 1);
+  --motion-base: 180ms cubic-bezier(0.2, 0, 0, 1);
+  --motion-spring: 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--c-bg);
+  color: var(--c-text-1);
+  font-family: "Inter", -apple-system, "SF Pro Text", "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  font-feature-settings: "ss01", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono { font-family: "JetBrains Mono", monospace; }
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* ------------ App shell ------------ */
+.app {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  min-height: 100vh;
+}
+
+/* ------------ Sidebar ------------ */
+.sidebar {
+  background: var(--c-surface);
+  border-right: 1px solid var(--c-border);
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100vh;
+  position: sticky;
+  top: 0;
+  overflow-y: auto;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 12px;
+  border-bottom: 1px solid var(--c-border);
+  margin-bottom: 8px;
+}
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--c-text-1);
+  color: white;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 13px;
+}
+.brand-name { font-weight: 600; font-size: 14px; letter-spacing: -0.01em; }
+
+.context-card {
+  background: var(--c-surface-2);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-md);
+  padding: 10px 12px;
+  margin: 8px 0 16px;
+  cursor: pointer;
+  transition: border-color var(--motion-fast);
+}
+.context-card:hover { border-color: var(--c-border-strong); }
+.context-card .school { font-weight: 600; font-size: 13px; }
+.context-card .year { font-size: 12px; color: var(--c-text-3); margin-top: 2px; }
+.context-card .chev { float: right; color: var(--c-text-3); font-size: 11px; margin-top: 2px; }
+
+.nav-section {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--c-text-3);
+  padding: 12px 10px 6px;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  color: var(--c-text-2);
+  cursor: pointer;
+  transition: background var(--motion-fast), color var(--motion-fast);
+  text-decoration: none;
+}
+.nav-item:hover { background: var(--c-surface-2); color: var(--c-text-1); }
+.nav-item.active {
+  background: var(--c-brand-50);
+  color: var(--c-brand-700);
+  font-weight: 500;
+}
+.nav-item.active .icon { color: var(--c-brand-500); }
+.nav-item .icon { width: 16px; height: 16px; color: var(--c-text-3); flex-shrink: 0; }
+.nav-item .count {
+  margin-left: auto;
+  background: var(--c-surface-2);
+  color: var(--c-text-3);
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+.nav-item.active .count { background: var(--c-brand-100); color: var(--c-brand-700); }
+
+/* ------------ Top bar ------------ */
+.topbar {
+  height: 56px;
+  background: var(--c-surface);
+  border-bottom: 1px solid var(--c-border);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 24px;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+.crumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--c-text-3);
+  font-size: 13px;
+}
+.crumb .now { color: var(--c-text-1); font-weight: 500; }
+.crumb svg { width: 12px; height: 12px; }
+
+.search {
+  flex: 1;
+  max-width: 480px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--c-surface-2);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-md);
+  color: var(--c-text-3);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color var(--motion-fast);
+}
+.search:hover { border-color: var(--c-border-strong); }
+.search .kbd {
+  margin-left: auto;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  padding: 1px 6px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: 4px;
+  color: var(--c-text-3);
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+.icon-btn {
+  width: 32px; height: 32px;
+  display: grid; place-items: center;
+  border-radius: var(--r-sm);
+  color: var(--c-text-2);
+  cursor: pointer;
+  transition: background var(--motion-fast);
+  position: relative;
+}
+.icon-btn:hover { background: var(--c-surface-2); }
+.icon-btn .dot {
+  position: absolute; top: 6px; right: 6px;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--c-error-500);
+  border: 2px solid var(--c-surface);
+}
+.profile {
+  display: flex; align-items: center; gap: 8px;
+  padding: 4px 8px 4px 4px;
+  border-radius: var(--r-md);
+  cursor: pointer;
+  transition: background var(--motion-fast);
+}
+.profile:hover { background: var(--c-surface-2); }
+.avatar {
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  background: var(--c-brand-100);
+  color: var(--c-brand-700);
+  font-size: 12px; font-weight: 600;
+  display: grid; place-items: center;
+}
+.avatar-name { font-size: 13px; font-weight: 500; }
+
+/* ------------ Main content ------------ */
+.main {
+  padding: 32px 32px 80px;
+  max-width: 1280px;
+  margin: 0 auto;
+  width: 100%;
+}
+.main-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: 24px;
+}
+.page-title {
+  font-size: 24px; font-weight: 600; letter-spacing: -0.02em;
+  color: var(--c-text-1); margin: 0 0 4px;
+}
+.page-sub {
+  font-size: 13px; color: var(--c-text-3); margin: 0;
+}
+
+/* ------------ Buttons ------------ */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  font-size: 13px; font-weight: 500;
+  border-radius: var(--r-md);
+  cursor: pointer;
+  transition: all var(--motion-fast);
+  border: 1px solid transparent;
+  background: none;
+  color: var(--c-text-1);
+  font-family: inherit;
+  line-height: 1;
+}
+.btn-primary {
+  background: var(--c-text-1);
+  color: white;
+  box-shadow: var(--e1);
+}
+.btn-primary:hover { background: #000; }
+.btn-secondary {
+  background: var(--c-surface);
+  border-color: var(--c-border);
+  color: var(--c-text-1);
+}
+.btn-secondary:hover { border-color: var(--c-border-strong); background: var(--c-surface-2); }
+.btn-ghost { color: var(--c-text-2); }
+.btn-ghost:hover { background: var(--c-surface-2); color: var(--c-text-1); }
+
+/* ------------ Stat card grid ------------ */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.stat-card {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-lg);
+  padding: 20px;
+  position: relative;
+  overflow: hidden;
+}
+.stat-card.ai {
+  background: linear-gradient(180deg, var(--c-warning-50) 0%, var(--c-surface) 60%);
+  border-color: #F0DDA8;
+}
+.stat-label {
+  font-size: 12px;
+  color: var(--c-text-3);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 12px;
+  display: flex; align-items: center; gap: 6px;
+}
+.stat-value {
+  font-size: 32px; font-weight: 600; letter-spacing: -0.02em;
+  line-height: 1;
+  margin-bottom: 8px;
+}
+.stat-meta {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; color: var(--c-text-3);
+}
+.delta-up { color: var(--c-success-500); }
+.delta-down { color: var(--c-error-500); }
+.sparkline {
+  position: absolute;
+  bottom: 16px; right: 16px;
+  width: 64px; height: 24px;
+  opacity: 0.6;
+}
+.ai-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  background: var(--c-warning-50);
+  color: var(--c-warning-500);
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* ------------ Heatmap card ------------ */
+.card {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-lg);
+  padding: 20px;
+}
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.card-title {
+  font-size: 15px; font-weight: 600; margin: 0;
+}
+.card-sub { font-size: 12px; color: var(--c-text-3); }
+
+.heatmap {
+  display: grid;
+  grid-template-columns: repeat(30, 1fr);
+  gap: 3px;
+  margin-top: 8px;
+}
+.hm-cell {
+  aspect-ratio: 1;
+  border-radius: 3px;
+  background: var(--c-surface-2);
+  cursor: pointer;
+  transition: transform var(--motion-fast);
+}
+.hm-cell:hover { transform: scale(1.3); z-index: 2; }
+.hm-cell.l1 { background: #D7E5FF; }
+.hm-cell.l2 { background: #A8C2FF; }
+.hm-cell.l3 { background: #6E92FF; }
+.hm-cell.l4 { background: var(--c-brand-500); }
+.hm-cell.dim { background: #FDDADA; }
+.heatmap-legend {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11px; color: var(--c-text-3);
+  margin-top: 12px; justify-content: flex-end;
+}
+.heatmap-legend .swatch {
+  width: 10px; height: 10px; border-radius: 2px;
+}
+
+/* ------------ Lower panels ------------ */
+.lower-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 24px;
+}
+.list { list-style: none; padding: 0; margin: 0; }
+.list-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--c-border);
+  cursor: pointer;
+  transition: background var(--motion-fast);
+}
+.list-row:last-child { border-bottom: none; }
+.list-row:hover { background: var(--c-surface-2); padding-left: 8px; padding-right: 8px; margin: 0 -8px; }
+.list-row .avatar { flex-shrink: 0; }
+.list-row .name { font-weight: 500; font-size: 13px; }
+.list-row .meta { font-size: 12px; color: var(--c-text-3); }
+.list-row .right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+
+.badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+}
+.badge .dot { width: 6px; height: 6px; border-radius: 50%; }
+.badge.pending { background: var(--c-warning-50); color: var(--c-warning-500); }
+.badge.pending .dot { background: var(--c-warning-500); }
+.badge.approved { background: var(--c-success-50); color: var(--c-success-500); }
+.badge.approved .dot { background: var(--c-success-500); }
+.badge.present { background: var(--c-success-50); color: var(--c-success-500); }
+.badge.absent { background: var(--c-error-50); color: var(--c-error-500); }
+.badge.late { background: var(--c-warning-50); color: var(--c-warning-500); }
+.badge.excused { background: var(--c-info-50); color: var(--c-info-500); }
+
+/* ------------ Tabs (top of page, switch between Dashboard / Scanner) ------------ */
+.preview-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--c-border);
+  padding: 0 4px;
+}
+.tab {
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--c-text-3);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color var(--motion-fast), border-color var(--motion-fast);
+  user-select: none;
+}
+.tab:hover { color: var(--c-text-1); }
+.tab.active {
+  color: var(--c-text-1);
+  border-bottom-color: var(--c-text-1);
+}
+
+.screen { display: none; }
+.screen.active { display: block; animation: fadein var(--motion-base) ease-out; }
+@keyframes fadein {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ------------ Scanner screen ------------ */
+.scanner-shell {
+  display: grid;
+  grid-template-columns: 1fr 360px;
+  gap: 24px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-lg);
+  padding: 28px;
+}
+.scanner-pane {
+  background: #0B0D11;
+  border-radius: var(--r-md);
+  aspect-ratio: 4/3;
+  display: grid;
+  place-items: center;
+  color: rgba(255,255,255,0.4);
+  position: relative;
+  overflow: hidden;
+}
+.scanner-pane::before {
+  content: "";
+  position: absolute;
+  inset: 32px;
+  border: 2px dashed rgba(255,255,255,0.18);
+  border-radius: 12px;
+}
+.scanner-pane::after {
+  content: "";
+  position: absolute;
+  top: 32px;
+  left: 32px;
+  right: 32px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--c-brand-300), transparent);
+  animation: scan 2.4s ease-in-out infinite;
+}
+@keyframes scan {
+  0%   { transform: translateY(0); opacity: 0.6; }
+  50%  { transform: translateY(220px); opacity: 1; }
+  100% { transform: translateY(0); opacity: 0.6; }
+}
+.scanner-input {
+  position: absolute; bottom: 16px; left: 16px; right: 16px;
+  padding: 10px 14px;
+  background: rgba(255,255,255,0.06);
+  color: rgba(255,255,255,0.8);
+  border-radius: var(--r-sm);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+}
+.scanner-input::before { content: "▎"; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+.last-scan {
+  background: var(--c-surface-2);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-md);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+}
+.last-scan .photo {
+  width: 100%;
+  aspect-ratio: 1;
+  background: linear-gradient(135deg, #E8EBF0, #D5DBE5);
+  border-radius: var(--r-md);
+  display: grid;
+  place-items: center;
+  color: var(--c-text-3);
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  position: relative;
+  animation: pop var(--motion-spring) ease-out;
+}
+@keyframes pop {
+  0%   { transform: scale(0.92); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.last-scan .name { font-size: 16px; font-weight: 600; margin: 0; }
+.last-scan .meta { font-size: 12px; color: var(--c-text-3); }
+.last-scan-foot {
+  display: flex; align-items: center; gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--c-border);
+}
+.shortcuts {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  margin-top: 4px;
+}
+.shortcut {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; color: var(--c-text-3);
+  padding: 6px 8px; border-radius: var(--r-sm);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+}
+.shortcut .key {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px; font-weight: 600;
+  padding: 1px 6px;
+  background: var(--c-surface-2);
+  border: 1px solid var(--c-border);
+  border-radius: 3px;
+  color: var(--c-text-1);
+}
+
+.counters {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-top: 20px;
+}
+.counter {
+  padding: 12px 16px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  transition: border-color var(--motion-fast);
+}
+.counter:hover { border-color: var(--c-border-strong); }
+.counter .label {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
+  color: var(--c-text-3); font-weight: 500;
+}
+.counter .label .dot { width: 6px; height: 6px; border-radius: 50%; }
+.counter .value {
+  font-size: 22px; font-weight: 600; letter-spacing: -0.02em;
+  margin-top: 4px;
+}
+
+.scanner-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 20px;
+}
+.year-banner {
+  background: var(--c-info-50);
+  color: var(--c-info-500);
+  font-size: 12px;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 16px;
+  font-weight: 500;
+}
+.year-banner a { color: var(--c-info-500); text-decoration: underline; cursor: pointer; }
+
+/* ------------ Footer note ------------ */
+.preview-foot {
+  margin-top: 40px;
+  padding: 16px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-lg);
+  font-size: 12px;
+  color: var(--c-text-3);
+  line-height: 1.6;
+}
+.preview-foot strong { color: var(--c-text-1); font-weight: 600; }
+.preview-foot a { color: var(--c-brand-500); text-decoration: none; }
+.preview-foot a:hover { text-decoration: underline; }
+
+/* ------------ Responsive ------------ */
+@media (max-width: 1024px) {
+  .app { grid-template-columns: 1fr; }
+  .sidebar { display: none; }
+  .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+  .lower-grid { grid-template-columns: 1fr; }
+  .scanner-shell { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ============== Sidebar ============== -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">A</div>
+      <div class="brand-name">Attendance OS</div>
+    </div>
+
+    <div class="context-card" title="Switch school or year">
+      <span class="chev">▾</span>
+      <div class="school">Maple Hill Academy</div>
+      <div class="year">AY 2025-2026</div>
+    </div>
+
+    <div class="nav-section">Workspace</div>
+    <a class="nav-item active" data-screen="dashboard">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
+      Dashboard
+    </a>
+    <a class="nav-item" data-screen="attendance">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+      Attendance
+      <span class="count">10</span>
+    </a>
+    <a class="nav-item">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4M12 16h.01"/><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
+      Absences
+      <span class="count">3</span>
+    </a>
+    <a class="nav-item">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      Students
+    </a>
+    <a class="nav-item">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><circle cx="17" cy="11" r="3"/></svg>
+      Classes
+    </a>
+
+    <div class="nav-section">Insights</div>
+    <a class="nav-item">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 4 5-5"/></svg>
+      Reports
+    </a>
+    <a class="nav-item">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3z"/><path d="M3 9h18M9 21V9"/></svg>
+      Analytics
+    </a>
+
+    <div class="nav-section">System</div>
+    <a class="nav-item">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 10h18"/></svg>
+      ID cards
+    </a>
+    <a class="nav-item">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      Settings
+    </a>
+  </aside>
+
+  <!-- ============== Right pane (top bar + main) ============== -->
+  <div>
+    <header class="topbar">
+      <div class="crumb">
+        <span>Maple Hill</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+        <span class="now" id="crumb-now">Dashboard</span>
+      </div>
+      <div class="search">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+        Search students, classes, anything…
+        <span class="kbd">⌘K</span>
+      </div>
+      <div class="topbar-right">
+        <div class="icon-btn" title="Notifications">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+          <span class="dot"></span>
+        </div>
+        <div class="profile">
+          <div class="avatar">SP</div>
+          <span class="avatar-name">Ms. Patel</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="main">
+
+      <div class="preview-tabs">
+        <div class="tab active" data-screen="dashboard">Dashboard</div>
+        <div class="tab" data-screen="attendance">Attendance scanner</div>
+      </div>
+
+      <!-- ============== DASHBOARD ============== -->
+      <section class="screen active" data-screen="dashboard">
+        <div class="main-header">
+          <div>
+            <h1 class="page-title">Good morning, Ms. Patel.</h1>
+            <p class="page-sub tabular">Tuesday · 12 May 2026 · AY 2025-2026</p>
+          </div>
+          <button class="btn btn-primary">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            Open scanner
+          </button>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="stat-card">
+            <div class="stat-label">Present today</div>
+            <div class="stat-value tabular">412</div>
+            <div class="stat-meta"><span class="delta-up">↑ 96.0%</span> · vs yesterday</div>
+            <svg class="sparkline" viewBox="0 0 64 24" preserveAspectRatio="none">
+              <polyline fill="none" stroke="#1F8C50" stroke-width="1.5"
+                        points="0,18 8,16 16,17 24,14 32,12 40,13 48,10 56,8 64,9"/>
+            </svg>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Absent</div>
+            <div class="stat-value tabular">18</div>
+            <div class="stat-meta"><span class="delta-down">↓ -4</span> · vs yesterday</div>
+            <svg class="sparkline" viewBox="0 0 64 24" preserveAspectRatio="none">
+              <polyline fill="none" stroke="#B23C3C" stroke-width="1.5"
+                        points="0,8 8,10 16,9 24,12 32,14 40,12 48,15 56,17 64,18"/>
+            </svg>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Late</div>
+            <div class="stat-value tabular">5</div>
+            <div class="stat-meta">— Steady this week</div>
+            <svg class="sparkline" viewBox="0 0 64 24" preserveAspectRatio="none">
+              <polyline fill="none" stroke="#C58A12" stroke-width="1.5"
+                        points="0,14 8,13 16,15 24,14 32,13 40,15 48,13 56,14 64,13"/>
+            </svg>
+          </div>
+          <div class="stat-card ai">
+            <div class="stat-label">At risk <span class="ai-pill">AI</span></div>
+            <div class="stat-value tabular">3</div>
+            <div class="stat-meta">Likely to be absent tomorrow</div>
+          </div>
+        </div>
+
+        <!-- Heatmap -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Attendance · last 30 days</h3>
+              <div class="card-sub">Class 10-A · 32 students · daily presence rate</div>
+            </div>
+            <div class="btn btn-ghost">View report →</div>
+          </div>
+          <div class="heatmap" id="heatmap"></div>
+          <div class="heatmap-legend">
+            <span>Less</span>
+            <span class="swatch" style="background: var(--c-surface-2);"></span>
+            <span class="swatch" style="background: #D7E5FF;"></span>
+            <span class="swatch" style="background: #A8C2FF;"></span>
+            <span class="swatch" style="background: #6E92FF;"></span>
+            <span class="swatch" style="background: var(--c-brand-500);"></span>
+            <span>More</span>
+          </div>
+        </div>
+
+        <!-- Lower panels -->
+        <div class="lower-grid">
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">Recent absence cases</h3>
+              <div class="btn btn-ghost">View all →</div>
+            </div>
+            <ul class="list">
+              <li class="list-row">
+                <div class="avatar">AK</div>
+                <div>
+                  <div class="name">Asha Kumar</div>
+                  <div class="meta">10-A · #1042 · 2 days · Illness</div>
+                </div>
+                <div class="right">
+                  <span class="badge pending"><span class="dot"></span>Pending</span>
+                </div>
+              </li>
+              <li class="list-row">
+                <div class="avatar">JS</div>
+                <div>
+                  <div class="name">John Smith</div>
+                  <div class="meta">10-B · #1041 · 1 day · Family</div>
+                </div>
+                <div class="right">
+                  <span class="badge approved"><span class="dot"></span>Approved</span>
+                </div>
+              </li>
+              <li class="list-row">
+                <div class="avatar">LP</div>
+                <div>
+                  <div class="name">Liam Park</div>
+                  <div class="meta">10-A · #1040 · 5 hrs · Other</div>
+                </div>
+                <div class="right">
+                  <span class="badge pending"><span class="dot"></span>Pending</span>
+                </div>
+              </li>
+              <li class="list-row">
+                <div class="avatar">MN</div>
+                <div>
+                  <div class="name">Maya Nair</div>
+                  <div class="meta">9-C · #1039 · 1 day · Religious</div>
+                </div>
+                <div class="right">
+                  <span class="badge approved"><span class="dot"></span>Approved</span>
+                </div>
+              </li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">Parent activity</h3>
+              <div class="card-sub">Today</div>
+            </div>
+            <ul class="list">
+              <li class="list-row">
+                <div class="avatar" style="background: var(--c-info-50); color: var(--c-info-500);">12</div>
+                <div>
+                  <div class="name">Leave requests submitted</div>
+                  <div class="meta">From 11 parents · 4 awaiting decision</div>
+                </div>
+              </li>
+              <li class="list-row">
+                <div class="avatar" style="background: var(--c-success-50); color: var(--c-success-500);">28</div>
+                <div>
+                  <div class="name">Parent acknowledgements</div>
+                  <div class="meta">Read announcements + responses</div>
+                </div>
+              </li>
+              <li class="list-row">
+                <div class="avatar" style="background: var(--c-warning-50); color: var(--c-warning-500);">3</div>
+                <div>
+                  <div class="name">Document uploads pending review</div>
+                  <div class="meta">Doctor's notes for ongoing absences</div>
+                </div>
+              </li>
+              <li class="list-row">
+                <div class="avatar" style="background: var(--c-brand-50); color: var(--c-brand-700);">6</div>
+                <div>
+                  <div class="name">Push notifications delivered</div>
+                  <div class="meta">98% delivery rate</div>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ============== ATTENDANCE SCANNER ============== -->
+      <section class="screen" data-screen="attendance">
+
+        <div class="year-banner">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+          Scanning into <strong style="margin: 0 4px;">AY 2025-2026</strong>
+          · Class 10-A · <a>Change</a>
+        </div>
+
+        <div class="main-header">
+          <div>
+            <h1 class="page-title">Mark attendance</h1>
+            <p class="page-sub">32 students · 22 already marked today</p>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button class="btn btn-secondary">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+              Undo last (⌘Z)
+            </button>
+            <button class="btn btn-primary">
+              Submit class attendance
+            </button>
+          </div>
+        </div>
+
+        <div class="scanner-shell">
+          <div>
+            <div class="scanner-pane">
+              <div style="text-align: center;">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="6" height="6"/><rect x="15" y="3" width="6" height="6"/><rect x="3" y="15" width="6" height="6"/><path d="M15 15v6M21 15v6M15 21h6"/></svg>
+                <div style="margin-top: 12px; font-size: 13px;">Point camera at student QR</div>
+              </div>
+              <div class="scanner-input">S0014</div>
+            </div>
+
+            <div class="counters">
+              <div class="counter">
+                <div class="label"><span class="dot" style="background: var(--c-success-500);"></span>Present</div>
+                <div class="value tabular">22</div>
+              </div>
+              <div class="counter">
+                <div class="label"><span class="dot" style="background: var(--c-error-500);"></span>Absent</div>
+                <div class="value tabular">0</div>
+              </div>
+              <div class="counter">
+                <div class="label"><span class="dot" style="background: var(--c-warning-500);"></span>Late</div>
+                <div class="value tabular">0</div>
+              </div>
+              <div class="counter">
+                <div class="label"><span class="dot" style="background: var(--c-text-3);"></span>Unmarked</div>
+                <div class="value tabular">10</div>
+              </div>
+            </div>
+
+            <div class="scanner-actions">
+              <button class="btn btn-secondary">Mark all unmarked Absent</button>
+              <button class="btn btn-ghost">Bulk actions ▾</button>
+            </div>
+          </div>
+
+          <div class="last-scan">
+            <div style="font-size: 11px; color: var(--c-text-3); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 500;">Last scanned</div>
+            <div class="photo">AK</div>
+            <h2 class="name">Alice Kumar</h2>
+            <div class="meta">Class 10-A · <span class="mono">S0014</span> · Age 15</div>
+            <div style="margin-top: 4px;">
+              <span class="badge present"><span class="dot" style="background: var(--c-success-500);"></span>Present · <span class="mono tabular" style="margin-left: 4px;">08:14:23</span></span>
+            </div>
+            <div class="last-scan-foot">
+              <div style="font-size: 11px; color: var(--c-text-3); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 500; margin-bottom: 4px;">Quick actions</div>
+            </div>
+            <div class="shortcuts">
+              <div class="shortcut"><span class="key">P</span>Mark Present</div>
+              <div class="shortcut"><span class="key">A</span>Mark Absent</div>
+              <div class="shortcut"><span class="key">L</span>Mark Late</div>
+              <div class="shortcut"><span class="key">E</span>Mark Excused</div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <div class="preview-foot">
+        <strong>This is a static preview.</strong>
+        Real components in v2 are React + shadcn/ui driven by the Flask
+        JSON API. Full spec lives in
+        <a href="../ATTENDANCE_OS_DESIGN.md">ATTENDANCE_OS_DESIGN.md</a>.
+        Switch screens at the top to compare layouts; on mobile the
+        sidebar collapses to a bottom tab bar.
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<script>
+// Build heatmap with some "off" days mixed in
+const cells = [];
+const rand = (seed => () => (seed = (seed * 9301 + 49297) % 233280) / 233280)(7);
+for (let i = 0; i < 30; i++) {
+  const r = rand();
+  let cls;
+  if (r < 0.05)      cls = 'dim';
+  else if (r < 0.15) cls = 'l1';
+  else if (r < 0.35) cls = 'l2';
+  else if (r < 0.7)  cls = 'l3';
+  else               cls = 'l4';
+  cells.push(`<div class="hm-cell ${cls}" title="Day ${i+1}"></div>`);
+}
+document.getElementById('heatmap').innerHTML = cells.join('');
+
+// Tab switching (top tabs + sidebar nav)
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(el => {
+    el.classList.toggle('active', el.dataset.screen === name);
+  });
+  document.querySelectorAll('.tab').forEach(el => {
+    el.classList.toggle('active', el.dataset.screen === name);
+  });
+  document.querySelectorAll('.nav-item[data-screen]').forEach(el => {
+    el.classList.toggle('active', el.dataset.screen === name);
+  });
+  document.getElementById('crumb-now').textContent =
+    name === 'attendance' ? 'Attendance' : 'Dashboard';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+document.querySelectorAll('[data-screen]').forEach(el => {
+  el.addEventListener('click', e => { e.preventDefault(); showScreen(el.dataset.screen); });
+});
+</script>
+</body>
+</html>

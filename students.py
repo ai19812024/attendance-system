@@ -146,7 +146,17 @@ FIELD_LIMITS: dict[str, dict] = {
 
 
 class ValidationError(ValueError):
-    """Raised when a student field fails validation."""
+    """
+    Raised when a student field fails validation.
+
+    The optional ``field`` attribute identifies the offending input so
+    the admin form can re-render with that input highlighted instead of
+    asking the operator to guess which one we rejected.
+    """
+
+    def __init__(self, message: str, field: Optional[str] = None) -> None:
+        super().__init__(message)
+        self.field: Optional[str] = field
 
 
 def validate_student(form: dict) -> dict:
@@ -170,16 +180,29 @@ def validate_student(form: dict) -> dict:
 
     if not _STUDENT_ID_RE.match(cleaned["StudentID"]):
         raise ValidationError(
-            "StudentID must be 1–32 characters: letters, digits, '-' or '_'."
+            "StudentID must be 1–32 characters: letters, digits, '-' or '_'.",
+            field="StudentID",
         )
     if not _NAME_RE.match(cleaned["Name"]):
-        raise ValidationError("Name is required (max 64 characters).")
+        raise ValidationError(
+            "Name is required (max 64 characters).",
+            field="Name",
+        )
     if not _CLASS_RE.match(cleaned["Class"]):
-        raise ValidationError("Class is required (max 32 characters).")
+        raise ValidationError(
+            "Class is required (max 32 characters).",
+            field="Class",
+        )
     if not _NAME_RE.match(cleaned["ParentName"]):
-        raise ValidationError("Parent name is required (max 64 characters).")
+        raise ValidationError(
+            "Parent name is required (max 64 characters).",
+            field="ParentName",
+        )
     if not _PHONE_RE.match(cleaned["Phone"]):
-        raise ValidationError("Phone must be 6–20 digits/symbols.")
+        raise ValidationError(
+            "Phone must be 6–20 digits/symbols.",
+            field="Phone",
+        )
 
     cleaned["DateOfBirth"]       = _validate_dob(cleaned["DateOfBirth"])
     cleaned["ParentEmail"]       = _validate_email(cleaned["ParentEmail"])
@@ -227,9 +250,15 @@ def _validate_email(raw: str) -> str:
     if not raw:
         return ""
     if len(raw) > 120:
-        raise ValidationError("Parent email is too long (max 120 chars).")
+        raise ValidationError(
+            "Parent email is too long (max 120 chars).",
+            field="ParentEmail",
+        )
     if not _EMAIL_RE.match(raw):
-        raise ValidationError("Parent email is not in a recognised format.")
+        raise ValidationError(
+            "Parent email is not in a recognised format.",
+            field="ParentEmail",
+        )
     return raw.lower()
 
 
@@ -256,37 +285,47 @@ def _validate_address_block(cleaned: dict) -> dict:
         if not values[f]:
             raise ValidationError(
                 f"Address field '{_pretty_address_label(f)}' is required "
-                f"when other address fields are filled."
+                f"when other address fields are filled.",
+                field=f,
             )
 
     # Per-field syntactic checks.
     if len(values["AddressLine1"]) > _ADDRESS_LINE_MAX:
         raise ValidationError(
-            f"Address line 1 is too long (max {_ADDRESS_LINE_MAX} chars)."
+            f"Address line 1 is too long (max {_ADDRESS_LINE_MAX} chars).",
+            field="AddressLine1",
         )
     if values["AddressLine2"] and len(values["AddressLine2"]) > _ADDRESS_LINE_MAX:
         raise ValidationError(
-            f"Address line 2 is too long (max {_ADDRESS_LINE_MAX} chars)."
+            f"Address line 2 is too long (max {_ADDRESS_LINE_MAX} chars).",
+            field="AddressLine2",
         )
     if values["ApartmentNumber"] and not _APARTMENT_RE.match(values["ApartmentNumber"]):
         raise ValidationError(
             "Apartment / unit number must be 1–20 chars: letters, "
-            "digits, dash, slash, hash, or space."
+            "digits, dash, slash, hash, or space.",
+            field="ApartmentNumber",
         )
     if not _CITY_RE.match(values["City"]):
-        raise ValidationError("City is required (max 60 characters).")
+        raise ValidationError(
+            "City is required (max 60 characters).",
+            field="City",
+        )
     if not _STATE_RE.match(values["State"]):
         raise ValidationError(
-            "State / province is required (max 50 characters)."
+            "State / province is required (max 50 characters).",
+            field="State",
         )
     if not _ZIPCODE_RE.match(values["ZipCode"]):
         raise ValidationError(
             "ZIP / postal code must be 3–12 alphanumeric characters "
-            "(spaces and hyphens allowed)."
+            "(spaces and hyphens allowed).",
+            field="ZipCode",
         )
     if not _COUNTRY_RE.match(values["Country"]):
         raise ValidationError(
-            "Country is required (max 50 characters)."
+            "Country is required (max 50 characters).",
+            field="Country",
         )
 
     # Strip non-printable control chars from line fields without
@@ -371,12 +410,19 @@ def _validate_dob(raw: str) -> str:
         parsed = date.fromisoformat(raw)
     except ValueError as exc:
         raise ValidationError(
-            "DateOfBirth must be in YYYY-MM-DD format."
+            "DateOfBirth must be in YYYY-MM-DD format.",
+            field="DateOfBirth",
         ) from exc
     if parsed > date.today():
-        raise ValidationError("DateOfBirth cannot be in the future.")
+        raise ValidationError(
+            "DateOfBirth cannot be in the future.",
+            field="DateOfBirth",
+        )
     if parsed.year < 1900:
-        raise ValidationError("DateOfBirth year must be 1900 or later.")
+        raise ValidationError(
+            "DateOfBirth year must be 1900 or later.",
+            field="DateOfBirth",
+        )
     return parsed.isoformat()
 
 
@@ -505,7 +551,8 @@ def add_student(cleaned: dict) -> Path:
                 if row and row[0] is not None \
                         and str(row[0]).strip() == student_id:
                     raise ValidationError(
-                        f"StudentID '{student_id}' already exists."
+                        f"StudentID '{student_id}' already exists.",
+                        field="StudentID",
                     )
 
             # Generate the QR after the dedup check so we don't leave a
@@ -656,9 +703,17 @@ def generate_qr(student_id: str) -> Path:
     qr.add_data(student_id)
     qr.make(fit=True)
     img = qr.make_image(fill_color="black", back_color="white")
-
-    qr_path = QR_DIR / f"{student_id}.png"
-    img.save(qr_path)
+    try:
+        qr_path = QR_DIR / f"{student_id}.png"
+        img.save(qr_path)
+    finally:
+        # The qrcode library returns a wrapper around a PIL.Image;
+        # explicitly close so we don't keep a file handle on the
+        # generated PNG (matters on Windows where openpyxl readers
+        # otherwise race against this file).
+        close = getattr(img, "close", None)
+        if callable(close):
+            close()
     return qr_path
 
 
@@ -769,6 +824,24 @@ def students_with_birthday_in_month(month: int) -> list[dict]:
     matched.sort(key=lambda r: (r["_dob_day"], r.get("Name", "")))
     for row in matched:
         row.pop("_dob_day", None)
+    return matched
+
+
+def list_students_for_parent(parent_email: str) -> list[dict]:
+    """
+    Return student rows whose ParentEmail matches `parent_email`
+    (case-insensitive). Drives the v2.5 parent portal — one row per
+    child linked to the logged-in parent account.
+    """
+    if not parent_email:
+        return []
+    target = parent_email.strip().lower()
+    matched: list[dict] = []
+    for row in list_students_with_dob():
+        email = (row.get("ParentEmail") or "").strip().lower()
+        if email and email == target:
+            matched.append(row)
+    matched.sort(key=lambda r: (r.get("Class") or "", r.get("Name") or ""))
     return matched
 
 

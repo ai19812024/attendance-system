@@ -7,6 +7,11 @@
      student        : dict   (use {} for empty / add flow)
      dense          : bool   (true → compact layout for sidebar Add form;
                               false → full-width layout for Edit page)
+     invalid_field  : str    (optional — when the previous POST failed
+                              validation on an address field, the name
+                              of that field. Marks the matching input
+                              with `is-invalid` so Bootstrap paints it
+                              red and auto-focuses it.)
 
    Hidden behaviour:
      Field maxlengths come from FIELD_LIMITS via the global
@@ -21,6 +26,12 @@
 {% set _state = student.State or '' %}
 {% set _zip   = student.ZipCode or '' %}
 {% set _cnty  = student.Country or '' %}
+{% set _bad   = invalid_field or '' %}
+
+{# Macro is overkill for 7 fields; a tiny inline classifier is simpler. #}
+{% macro _cls(field, base) -%}
+{{ base }}{% if _bad == field %} is-invalid{% endif %}
+{%- endmacro %}
 
 {% if dense %}
 
@@ -29,55 +40,62 @@
         <label class="form-label small mb-1">
             Address Line 1 <span class="text-danger">*</span>
         </label>
-        <input type="text" class="form-control form-control-sm"
+        <input type="text" class="{{ _cls('AddressLine1', 'form-control form-control-sm') }}"
                name="AddressLine1" value="{{ _line1 }}"
-               maxlength="{{ field_limits.AddressLine1.max }}">
+               maxlength="{{ field_limits.AddressLine1.max }}"
+               {% if _bad == 'AddressLine1' %}aria-invalid="true" autofocus{% endif %}>
     </div>
     <div class="col-12">
         <label class="form-label small mb-1">Address Line 2</label>
-        <input type="text" class="form-control form-control-sm"
+        <input type="text" class="{{ _cls('AddressLine2', 'form-control form-control-sm') }}"
                name="AddressLine2" value="{{ _line2 }}"
-               maxlength="{{ field_limits.AddressLine2.max }}">
+               maxlength="{{ field_limits.AddressLine2.max }}"
+               {% if _bad == 'AddressLine2' %}aria-invalid="true" autofocus{% endif %}>
     </div>
     <div class="col-6">
         <label class="form-label small mb-1">Apt / Unit</label>
-        <input type="text" class="form-control form-control-sm"
+        <input type="text" class="{{ _cls('ApartmentNumber', 'form-control form-control-sm') }}"
                name="ApartmentNumber" value="{{ _apt }}"
                maxlength="{{ field_limits.ApartmentNumber.max }}"
-               pattern="{{ field_limits.ApartmentNumber.pattern }}">
+               pattern="{{ field_limits.ApartmentNumber.pattern }}"
+               {% if _bad == 'ApartmentNumber' %}aria-invalid="true" autofocus{% endif %}>
     </div>
     <div class="col-6">
         <label class="form-label small mb-1">
             ZIP / Postal <span class="text-danger">*</span>
         </label>
-        <input type="text" class="form-control form-control-sm"
+        <input type="text" class="{{ _cls('ZipCode', 'form-control form-control-sm') }}"
                name="ZipCode" value="{{ _zip }}"
                maxlength="{{ field_limits.ZipCode.max }}"
-               pattern="{{ field_limits.ZipCode.pattern }}">
+               pattern="{{ field_limits.ZipCode.pattern }}"
+               {% if _bad == 'ZipCode' %}aria-invalid="true" autofocus{% endif %}>
     </div>
     <div class="col-6">
         <label class="form-label small mb-1">
             City <span class="text-danger">*</span>
         </label>
-        <input type="text" class="form-control form-control-sm"
+        <input type="text" class="{{ _cls('City', 'form-control form-control-sm') }}"
                name="City" value="{{ _city }}"
-               maxlength="{{ field_limits.City.max }}">
+               maxlength="{{ field_limits.City.max }}"
+               {% if _bad == 'City' %}aria-invalid="true" autofocus{% endif %}>
     </div>
     <div class="col-6">
         <label class="form-label small mb-1">
             State / Province <span class="text-danger">*</span>
         </label>
-        <input type="text" class="form-control form-control-sm"
+        <input type="text" class="{{ _cls('State', 'form-control form-control-sm') }}"
                name="State" value="{{ _state }}"
-               maxlength="{{ field_limits.State.max }}">
+               maxlength="{{ field_limits.State.max }}"
+               {% if _bad == 'State' %}aria-invalid="true" autofocus{% endif %}>
     </div>
     <div class="col-12">
         <label class="form-label small mb-1">
             Country <span class="text-danger">*</span>
         </label>
-        <input type="text" class="form-control form-control-sm"
+        <input type="text" class="{{ _cls('Country', 'form-control form-control-sm') }}"
                name="Country" value="{{ _cnty }}"
-               maxlength="{{ field_limits.Country.max }}">
+               maxlength="{{ field_limits.Country.max }}"
+               {% if _bad == 'Country' %}aria-invalid="true" autofocus{% endif %}>
     </div>
     <div class="col-12 form-text">
         Required fields are needed only if any address field is filled.
@@ -91,20 +109,22 @@
         <label for="AddressLine1" class="form-label">
             Address Line 1 <span class="text-danger small">*</span>
         </label>
-        <input type="text" class="form-control"
+        <input type="text" class="{{ _cls('AddressLine1', 'form-control') }}"
                id="AddressLine1" name="AddressLine1"
                value="{{ _line1 }}"
-               maxlength="{{ field_limits.AddressLine1.max }}">
+               maxlength="{{ field_limits.AddressLine1.max }}"
+               {% if _bad == 'AddressLine1' %}aria-invalid="true" autofocus{% endif %}>
     </div>
     <div class="col-md-4">
         <label for="ApartmentNumber" class="form-label">
             Apt / Unit <span class="text-muted small">(optional)</span>
         </label>
-        <input type="text" class="form-control"
+        <input type="text" class="{{ _cls('ApartmentNumber', 'form-control') }}"
                id="ApartmentNumber" name="ApartmentNumber"
                value="{{ _apt }}"
                maxlength="{{ field_limits.ApartmentNumber.max }}"
-               pattern="{{ field_limits.ApartmentNumber.pattern }}">
+               pattern="{{ field_limits.ApartmentNumber.pattern }}"
+               {% if _bad == 'ApartmentNumber' %}aria-invalid="true" autofocus{% endif %}>
     </div>
 </div>
 
@@ -112,10 +132,11 @@
     <label for="AddressLine2" class="form-label">
         Address Line 2 <span class="text-muted small">(optional)</span>
     </label>
-    <input type="text" class="form-control"
+    <input type="text" class="{{ _cls('AddressLine2', 'form-control') }}"
            id="AddressLine2" name="AddressLine2"
            value="{{ _line2 }}"
-           maxlength="{{ field_limits.AddressLine2.max }}">
+           maxlength="{{ field_limits.AddressLine2.max }}"
+           {% if _bad == 'AddressLine2' %}aria-invalid="true" autofocus{% endif %}>
 </div>
 
 <div class="row g-3 mt-1">
@@ -123,29 +144,32 @@
         <label for="City" class="form-label">
             City <span class="text-danger small">*</span>
         </label>
-        <input type="text" class="form-control"
+        <input type="text" class="{{ _cls('City', 'form-control') }}"
                id="City" name="City"
                value="{{ _city }}"
-               maxlength="{{ field_limits.City.max }}">
+               maxlength="{{ field_limits.City.max }}"
+               {% if _bad == 'City' %}aria-invalid="true" autofocus{% endif %}>
     </div>
     <div class="col-md-4">
         <label for="State" class="form-label">
             State / Province <span class="text-danger small">*</span>
         </label>
-        <input type="text" class="form-control"
+        <input type="text" class="{{ _cls('State', 'form-control') }}"
                id="State" name="State"
                value="{{ _state }}"
-               maxlength="{{ field_limits.State.max }}">
+               maxlength="{{ field_limits.State.max }}"
+               {% if _bad == 'State' %}aria-invalid="true" autofocus{% endif %}>
     </div>
     <div class="col-md-3">
         <label for="ZipCode" class="form-label">
             ZIP / Postal <span class="text-danger small">*</span>
         </label>
-        <input type="text" class="form-control"
+        <input type="text" class="{{ _cls('ZipCode', 'form-control') }}"
                id="ZipCode" name="ZipCode"
                value="{{ _zip }}"
                maxlength="{{ field_limits.ZipCode.max }}"
-               pattern="{{ field_limits.ZipCode.pattern }}">
+               pattern="{{ field_limits.ZipCode.pattern }}"
+               {% if _bad == 'ZipCode' %}aria-invalid="true" autofocus{% endif %}>
     </div>
 </div>
 
@@ -153,10 +177,11 @@
     <label for="Country" class="form-label">
         Country <span class="text-danger small">*</span>
     </label>
-    <input type="text" class="form-control"
+    <input type="text" class="{{ _cls('Country', 'form-control') }}"
            id="Country" name="Country"
            value="{{ _cnty }}"
-           maxlength="{{ field_limits.Country.max }}">
+           maxlength="{{ field_limits.Country.max }}"
+           {% if _bad == 'Country' %}aria-invalid="true" autofocus{% endif %}>
 </div>
 
 {% endif %}

@@ -72,7 +72,7 @@ def mark_attendance(raw_student_id: str) -> dict:
 
     Returns a dict shaped for the JSON endpoint:
         {
-            "status": "present" | "duplicate" | "unknown",
+            "status": "present" | "duplicate" | "unknown" | "non_working",
             "student": {StudentID, Name, Class} | None,
             "date": "YYYY-MM-DD",
             "time": "HH:MM:SS" | None,
@@ -86,6 +86,31 @@ def mark_attendance(raw_student_id: str) -> dict:
 
     today = date.today().isoformat()
     now_time = datetime.now().strftime("%H:%M:%S")
+
+    # v3.5 — refuse scans on non-working days. We check BEFORE looking
+    # up the student so we don't leak roster information via timing.
+    # Import locally so attendance.py doesn't carry a hard dependency
+    # on calendar_mod for installs that skip it.
+    try:
+        import calendar_mod  # noqa: WPS433 — intentional local import
+        if not calendar_mod.is_working_day(today):
+            status = calendar_mod.today_status()
+            return {
+                "status":  "non_working",
+                "student": None,
+                "date":    today,
+                "time":    None,
+                "message": (
+                    f"Today is not a school working day "
+                    f"({status.get('reason') or 'non-working day'}). "
+                    "Add a working-day override on the Calendar page "
+                    "if you need to record attendance today."
+                ),
+            }
+    except Exception:
+        # Calendar layer missing or broken — fall through to legacy
+        # behaviour rather than block scanning.
+        pass
 
     with database.get_lock():
         wb = load_workbook(database.get_db_path())
@@ -222,6 +247,45 @@ def _row_date_str(cell_value) -> str:
 
 
 # --- Backward-compatible alias (per AGENTS.md "Functions Required") --------
+
+def list_attendance_for_students(
+    student_ids: list[str],
+    *,
+    since: Optional[date] = None,
+    limit: int = 500,
+) -> list[dict]:
+    """
+    Return attendance rows for the given StudentIDs, newest first.
+
+    Used by the parent portal to render history for a parent's
+    children. Year-scoped to the active workbook.
+    """
+    if not student_ids:
+        return []
+    wanted = {str(s).strip() for s in student_ids if s}
+    cutoff = since.isoformat() if since else None
+    rows: list[dict] = []
+    with database.get_lock():
+        wb = load_workbook(database.get_db_path(), read_only=True)
+        try:
+            ws = wb[database.ATTENDANCE_SHEET]
+            for raw in ws.iter_rows(min_row=2, values_only=True):
+                if not raw or raw[0] is None:
+                    continue
+                if str(raw[0]).strip() not in wanted:
+                    continue
+                row = dict(zip(database.ATTENDANCE_HEADERS, raw))
+                row_date = _row_date_str(row.get("Date"))
+                if cutoff and row_date < cutoff:
+                    continue
+                row["Date"] = row_date
+                rows.append(row)
+        finally:
+            wb.close()
+    rows.sort(key=lambda r: (r.get("Date") or "", r.get("Time") or ""),
+              reverse=True)
+    return rows[:limit]
+
 
 def check_duplicate(student_id: str, target_date: Optional[date] = None) -> bool:
     """

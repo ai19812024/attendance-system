@@ -1,0 +1,264 @@
+// Smart Attendance System — Architecture Graph
+// Render with:  dot -Tsvg ARCHITECTURE.dot -o ARCHITECTURE.svg
+//               dot -Tpng -Gdpi=200 ARCHITECTURE.dot -o ARCHITECTURE.png
+//
+// Reading guide
+//   Solid arrows = HTTP / RPC call.
+//   Dashed       = file read / write.
+//   Dotted       = build- or dev-time relation (proxy, tests, packaging).
+//   Subgraph clusters group runtime tiers — the diagram reads top-down:
+//   browser → Next.js → Flask → modules → storage.
+
+digraph attendance_system {
+  rankdir = TB;
+  bgcolor = "white";
+  splines = true;           // curved — preserves edge labels
+  nodesep = 0.40;
+  ranksep = 0.65;
+  fontname = "Helvetica";
+  node  [fontname="Helvetica", fontsize=10, shape=box, style="rounded,filled",
+         color="#475569", fillcolor="#f8fafc", penwidth=1];
+  edge  [fontname="Helvetica", fontsize=8, color="#64748b", penwidth=1];
+
+  // ─── Clients ────────────────────────────────────────────────────────────
+  subgraph cluster_clients {
+    label = "Clients";
+    style = "rounded,dashed";
+    color = "#94a3b8";
+    fontsize = 11;
+
+    browser     [label="Admin Browser\n(Chrome / Firefox)",     fillcolor="#e0f2fe"];
+    parent_brwsr[label="Parent Browser\n(mobile + desktop)",     fillcolor="#e0f2fe"];
+    scanner     [label="USB QR Scanner\n(keyboard emulation)",   fillcolor="#fef3c7", shape=note];
+    printer     [label="Card Printer\n(A4 / CR-80)",             fillcolor="#fef3c7", shape=note];
+  }
+
+  // ─── Next.js front-end ──────────────────────────────────────────────────
+  subgraph cluster_next {
+    label = "Next.js · apps/web (port 3000)";
+    style = "rounded,filled";
+    color = "#0ea5e9";
+    fillcolor = "#f0f9ff";
+    fontsize  = 11;
+
+    subgraph cluster_admin_pages {
+      label = "Admin pages";
+      style = "rounded,dashed";
+      color = "#0284c7";
+
+      p_dash    [label="/dashboard"];
+      p_att     [label="/attendance"];
+      p_abs     [label="/absences"];
+      p_stu     [label="/students"];
+      p_cls     [label="/classes"];
+      p_cal     [label="/calendar"];
+      p_rep     [label="/reports"];
+      p_idc     [label="/id-cards"];
+      p_set     [label="/settings"];
+      p_usr     [label="/users"];
+    }
+
+    subgraph cluster_parent_pages {
+      label = "Parent portal";
+      style = "rounded,dashed";
+      color = "#0284c7";
+
+      pp_home  [label="/parent"];
+      pp_hist  [label="/parent/history"];
+      pp_leave [label="/parent/leave"];
+      pp_qr    [label="/parent/qr"];
+    }
+
+    sidebar   [label="Sidebar +\nYearSwitcher", fillcolor="#dbeafe"];
+    hooks     [label="lib/hooks.ts\n(React Query)", fillcolor="#dbeafe"];
+    api_ts    [label="lib/api.ts\n(typed JSON client +\nCSRF rotation)", fillcolor="#bae6fd"];
+    proxy     [label="next.config.mjs\nrewrites: /api/v1/* → Flask\n         /static/* → Flask",
+               fillcolor="#fde68a", shape=cds];
+  }
+
+  // ─── Flask back-end ─────────────────────────────────────────────────────
+  subgraph cluster_flask {
+    label = "Flask · app.py (port 5000)";
+    style = "rounded,filled";
+    color = "#16a34a";
+    fillcolor = "#f0fdf4";
+    fontsize  = 11;
+
+    subgraph cluster_api_v1 {
+      label = "api_v1 blueprint (/api/v1/*)";
+      style = "rounded,dashed";
+      color = "#15803d";
+
+      a_csrf    [label="/csrf"];
+      a_auth    [label="/auth/login\n/auth/logout\n/auth/me"];
+      a_tenant  [label="/tenant\n/me\n/settings"];
+      a_dash    [label="/dashboard"];
+      a_stu     [label="/students"];
+      a_att     [label="/attendance/today\n/attendance/scan"];
+      a_abs     [label="/absences\n/absences/<id>\n/absences/<id>/notes"];
+      a_cal     [label="/calendar\n/calendar/today\n/calendar/holidays\n/calendar/overrides\n/calendar/working-days"];
+      a_rep     [label="/reports/attendance\n/reports/birthdays"];
+      a_brand   [label="/branding/logo\n/branding/hero"];
+      a_users   [label="/users"];
+      a_years   [label="/years\n/years/switch"];
+      a_idc     [label="/idcards/templates\n/idcards/<id>/front.png\n/idcards/<id>/back.png\n/idcards/<id>.pdf",
+                 fillcolor="#bbf7d0"];
+      a_parent  [label="/parent/me\n/parent/history\n/parent/leave"];
+    }
+
+    subgraph cluster_legacy {
+      label = "Legacy templates (Jinja, SSR)";
+      style = "rounded,dashed";
+      color = "#15803d";
+
+      l_admin  [label="/admin\n/admin/add\n/admin/idcard/*\n/admin/year/*"];
+      l_att    [label="/attendance"];
+      l_rep    [label="/reports"];
+    }
+  }
+
+  // ─── Python modules ─────────────────────────────────────────────────────
+  subgraph cluster_modules {
+    label = "Python modules (in-process)";
+    style = "rounded,filled";
+    color = "#7c3aed";
+    fillcolor = "#faf5ff";
+    fontsize  = 11;
+
+    m_auth     [label="auth.py\n(pbkdf2_sha256,\nrole-based)"];
+    m_students [label="students.py\n(validate, CRUD,\nQR per student)"];
+    m_att      [label="attendance.py\n(mark + list today,\ndedupe per day)"];
+    m_abs      [label="absences.py\n(state machine +\nevent log)"];
+    m_cal      [label="calendar_mod.py\n(weekly + override\nlayers)"];
+    m_idc      [label="idcard.py\n(template + render +\nQR + PDF)",
+                fillcolor="#e9d5ff"];
+    m_rep      [label="reports.py\n(query, filter,\nexport)"];
+    m_imports  [label="imports.py\n(xlsx/csv bulk\nimport)"];
+    m_db       [label="database.py\n(workbook lock,\natomic save,\nschema migrate)",
+                fillcolor="#e9d5ff"];
+    m_wa       [label="whatsapp.py\n(future: notify\nparents)", style="rounded,filled,dashed",
+                fillcolor="#fae8ff"];
+  }
+
+  // ─── Storage ────────────────────────────────────────────────────────────
+  subgraph cluster_storage {
+    label = "Persistence (today: Excel + JSON + filesystem)";
+    style = "rounded,filled";
+    color = "#dc2626";
+    fillcolor = "#fef2f2";
+    fontsize  = 11;
+
+    s_xlsx     [label="attendance_<year>.xlsx\nsheets: Students, Attendance,\nSettings, Absences,\nAbsenceEvents, Calendar",
+                shape=folder, fillcolor="#fee2e2"];
+    s_users    [label="users.json\n(pbkdf2 hashes,\nmust_change_password)",
+                shape=note];
+    s_active   [label="active_year.txt", shape=note];
+    s_qr       [label="static/qrcodes/\n<StudentID>.png",       shape=folder];
+    s_photos   [label="static/student_photos/\n<StudentID>.{png,jpg}", shape=folder];
+    s_tpl      [label="static/id_templates/\nfront.{png,jpg}\nback.{png,jpg}\nconfig.json",
+                shape=folder, fillcolor="#fecaca"];
+    s_brand    [label="branding/\n(logo + hero)", shape=folder];
+  }
+
+  // ─── Tests ──────────────────────────────────────────────────────────────
+  subgraph cluster_tests {
+    label = "Tests";
+    style = "rounded,dashed";
+    color = "#475569";
+
+    t_idc [label="tests/test_idcard.py\n40 tests · 10 s · hermetic"];
+    t_doc [label="ID_CARD_TEST_PLAN.md\n(coverage + audits)"];
+  }
+
+  // ═══ Edges ═════════════════════════════════════════════════════════════
+
+  // Clients → Next
+  browser      -> p_dash      [label="HTTPS"];
+  browser      -> p_idc;
+  browser      -> p_set;
+  parent_brwsr -> pp_home     [label="HTTPS"];
+  scanner      -> p_att       [label="keystrokes →\nfocused input"];
+  browser      -> printer     [label="downloads PDF\nthen Ctrl+P", style=dotted];
+
+  // Next: pages → hooks → api
+  p_dash  -> hooks; p_att   -> hooks; p_abs -> hooks; p_stu -> hooks;
+  p_cls   -> hooks; p_cal   -> hooks; p_rep -> hooks; p_idc -> hooks;
+  p_set   -> hooks; p_usr   -> hooks; sidebar -> hooks;
+  pp_home -> hooks; pp_hist -> hooks; pp_leave -> hooks; pp_qr -> hooks;
+
+  hooks  -> api_ts;
+  api_ts -> proxy [label="fetch('/api/v1/*')"];
+
+  // Proxy → Flask
+  proxy -> a_csrf    [style=dotted];
+  proxy -> a_auth    [style=dotted];
+  proxy -> a_tenant  [style=dotted];
+  proxy -> a_dash    [style=dotted];
+  proxy -> a_stu     [style=dotted];
+  proxy -> a_att     [style=dotted];
+  proxy -> a_abs     [style=dotted];
+  proxy -> a_cal     [style=dotted];
+  proxy -> a_rep     [style=dotted];
+  proxy -> a_brand   [style=dotted];
+  proxy -> a_users   [style=dotted];
+  proxy -> a_years   [style=dotted];
+  proxy -> a_idc     [style=dotted, label="multipart upload +\nimage / PDF download"];
+  proxy -> a_parent  [style=dotted];
+
+  // Legacy admin (direct, no proxy)
+  browser -> l_admin [label="legacy /admin\n(Bootstrap SSR)"];
+  browser -> l_att;
+  browser -> l_rep;
+
+  // API → modules
+  a_auth   -> m_auth;
+  a_tenant -> m_db;
+  a_dash   -> m_att;        a_dash -> m_abs; a_dash -> m_students;
+  a_stu    -> m_students;
+  a_att    -> m_att;
+  a_abs    -> m_abs;
+  a_cal    -> m_cal;
+  a_rep    -> m_rep;
+  a_idc    -> m_idc;        a_idc -> m_students;
+  a_users  -> m_auth;
+  a_years  -> m_db;
+  a_parent -> m_abs;        a_parent -> m_att; a_parent -> m_students;
+  a_brand  -> m_db          [style=dashed, label="branding/"];
+
+  // Legacy → modules
+  l_admin -> m_students;
+  l_admin -> m_idc;
+  l_admin -> m_imports;
+  l_att   -> m_att;
+  l_rep   -> m_rep;
+
+  // Modules → modules
+  m_students -> m_db;
+  m_att      -> m_db; m_att -> m_cal;
+  m_abs      -> m_db;
+  m_cal      -> m_db;
+  m_rep      -> m_db; m_rep -> m_cal;
+  m_imports  -> m_students;
+  m_idc      -> m_db          [style=dashed, label="SchoolName /\nSchoolAddress sync"];
+  m_students -> m_wa          [style=dotted, label="future"];
+
+  // Modules → storage
+  m_db       -> s_xlsx        [style=dashed];
+  m_db       -> s_active      [style=dashed];
+  m_auth     -> s_users       [style=dashed];
+  m_students -> s_qr          [style=dashed, label="QR codes"];
+  m_idc      -> s_tpl         [style=dashed, label="template +\nconfig.json"];
+  m_idc      -> s_photos      [style=dashed, label="student photo"];
+  m_idc      -> s_qr          [style=dashed, label="(read for back)"];
+  proxy      -> s_brand       [style=dotted, label="/static/*\npassthrough"];
+  proxy      -> s_qr          [style=dotted];
+  proxy      -> s_tpl         [style=dotted];
+
+  // Tests → idcard
+  t_idc -> m_idc              [style=dotted, label="exercises"];
+  t_doc -> t_idc              [style=dotted];
+
+  // Hidden ranks to encourage tier ordering
+  { rank = same; browser; parent_brwsr; scanner; printer; }
+  { rank = same; m_db; m_idc; m_students; m_att; m_abs; m_cal; m_rep; m_imports; m_auth; m_wa; }
+}

@@ -2,14 +2,36 @@
 
 {% block title %}Admin &middot; Smart Attendance System{% endblock %}
 
+{#
+   form_data + error_field are populated only when the previous POST
+   to /admin/add failed validation. On a fresh load they're an empty
+   dict / None, so the inputs fall back to placeholders as before.
+   This is the small piece that prevents the form from "losing
+   everything" on a single missing-required-field error.
+#}
+{% set add_form = form_data or {} %}
+{% set _bad = error_field %}
+{# Keep the address sub-form open when the bad field lives inside it,
+   otherwise the operator can't see which input is highlighted. #}
+{% set _address_fields = [
+    'AddressLine1', 'AddressLine2', 'ApartmentNumber',
+    'City', 'State', 'ZipCode', 'Country',
+] %}
+{% set _address_open = _bad in _address_fields %}
+
 {% block content %}
 <div class="row g-4">
 
     <!-- Add Student form -->
     <div class="col-lg-4">
         <div class="card shadow-sm border-0">
-            <div class="card-header bg-white">
+            <div class="card-header bg-white d-flex align-items-center justify-content-between">
                 <h5 class="mb-0 text-primary">Add Student</h5>
+                {% if _bad %}
+                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                        Check highlighted field
+                    </span>
+                {% endif %}
             </div>
             <div class="card-body">
                 <form method="POST"
@@ -25,13 +47,15 @@
                             Student ID
                         </label>
                         <input type="text"
-                               class="form-control"
+                               class="form-control{% if _bad == 'StudentID' %} is-invalid{% endif %}"
                                id="StudentID"
                                name="StudentID"
+                               value="{{ add_form.StudentID or '' }}"
                                required
                                maxlength="{{ field_limits.StudentID.max }}"
                                pattern="{{ field_limits.StudentID.pattern }}"
-                               placeholder="e.g. S0001">
+                               placeholder="e.g. S0001"
+                               {% if _bad == 'StudentID' %}aria-invalid="true" autofocus{% endif %}>
                         <div class="form-text">
                             Letters, digits, '-' or '_' (max {{ field_limits.StudentID.max }}).
                         </div>
@@ -40,22 +64,26 @@
                     <div class="mb-3">
                         <label for="Name" class="form-label">Full Name</label>
                         <input type="text"
-                               class="form-control"
+                               class="form-control{% if _bad == 'Name' %} is-invalid{% endif %}"
                                id="Name"
                                name="Name"
+                               value="{{ add_form.Name or '' }}"
                                required
-                               maxlength="{{ field_limits.Name.max }}">
+                               maxlength="{{ field_limits.Name.max }}"
+                               {% if _bad == 'Name' %}aria-invalid="true" autofocus{% endif %}>
                     </div>
 
                     <div class="mb-3">
                         <label for="Class" class="form-label">Class</label>
                         <input type="text"
-                               class="form-control"
+                               class="form-control{% if _bad == 'Class' %} is-invalid{% endif %}"
                                id="Class"
                                name="Class"
+                               value="{{ add_form.Class or '' }}"
                                required
                                maxlength="{{ field_limits.Class.max }}"
-                               placeholder="e.g. 10-A">
+                               placeholder="e.g. 10-A"
+                               {% if _bad == 'Class' %}aria-invalid="true" autofocus{% endif %}>
                     </div>
 
                     <div class="mb-3">
@@ -63,23 +91,27 @@
                             Parent Name
                         </label>
                         <input type="text"
-                               class="form-control"
+                               class="form-control{% if _bad == 'ParentName' %} is-invalid{% endif %}"
                                id="ParentName"
                                name="ParentName"
+                               value="{{ add_form.ParentName or '' }}"
                                required
-                               maxlength="{{ field_limits.ParentName.max }}">
+                               maxlength="{{ field_limits.ParentName.max }}"
+                               {% if _bad == 'ParentName' %}aria-invalid="true" autofocus{% endif %}>
                     </div>
 
                     <div class="mb-3">
                         <label for="Phone" class="form-label">Phone</label>
                         <input type="tel"
-                               class="form-control"
+                               class="form-control{% if _bad == 'Phone' %} is-invalid{% endif %}"
                                id="Phone"
                                name="Phone"
+                               value="{{ add_form.Phone or '' }}"
                                required
                                maxlength="{{ field_limits.Phone.max }}"
                                pattern="{{ field_limits.Phone.pattern }}"
-                               placeholder="e.g. +1 555 123 4567">
+                               placeholder="e.g. +1 555 123 4567"
+                               {% if _bad == 'Phone' %}aria-invalid="true" autofocus{% endif %}>
                     </div>
 
                     <div class="mb-3">
@@ -87,10 +119,12 @@
                             Date of Birth <span class="text-muted small">(optional)</span>
                         </label>
                         <input type="date"
-                               class="form-control"
+                               class="form-control{% if _bad == 'DateOfBirth' %} is-invalid{% endif %}"
                                id="DateOfBirth"
                                name="DateOfBirth"
-                               max="{{ today_iso or '' }}">
+                               value="{{ add_form.DateOfBirth or '' }}"
+                               max="{{ today_iso or '' }}"
+                               {% if _bad == 'DateOfBirth' %}aria-invalid="true" autofocus{% endif %}>
                     </div>
 
                     <div class="mb-3">
@@ -98,10 +132,12 @@
                             Parent Email <span class="text-muted small">(optional)</span>
                         </label>
                         <input type="email"
-                               class="form-control"
+                               class="form-control{% if _bad == 'ParentEmail' %} is-invalid{% endif %}"
                                id="ParentEmail"
                                name="ParentEmail"
-                               maxlength="{{ field_limits.ParentEmail.max }}">
+                               value="{{ add_form.ParentEmail or '' }}"
+                               maxlength="{{ field_limits.ParentEmail.max }}"
+                               {% if _bad == 'ParentEmail' %}aria-invalid="true" autofocus{% endif %}>
                     </div>
 
                     <div class="form-check mb-3">
@@ -109,18 +145,24 @@
                                type="checkbox"
                                id="EnrolledNextYear"
                                name="EnrolledNextYear"
-                               value="Yes">
+                               value="Yes"
+                               {% if add_form.EnrolledNextYear == 'Yes' %}checked{% endif %}>
                         <label class="form-check-label" for="EnrolledNextYear">
                             Enrolled for next academic year
                         </label>
                     </div>
 
-                    <details class="mb-3">
+                    <details class="mb-3" {% if _address_open %}open{% endif %}>
                         <summary class="text-muted small">
                             Mailing address (optional)
+                            {% if _address_open %}
+                                <span class="text-danger small ms-1">
+                                    — required field missing
+                                </span>
+                            {% endif %}
                         </summary>
                         <div class="mt-2">
-                            {% with student = {}, dense = True %}
+                            {% with student = add_form, dense = True, invalid_field = _bad %}
                                 {% include "_address_form_fields.html" %}
                             {% endwith %}
                         </div>

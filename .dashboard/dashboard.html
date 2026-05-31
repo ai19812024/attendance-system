@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Smart Attendance System — Dev Dashboard</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --bg-2: #0f172a;
+    --surface: #111a33;
+    --surface-2: #16213e;
+    --border: #233055;
+    --text-1: #e6edf3;
+    --text-2: #aab4c6;
+    --text-3: #7b8aa5;
+    --brand: #6aa3ff;
+    --brand-2: #4f7cf0;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --err: #fb7185;
+    --done: #1f3d2b;
+    --done-2: #2a5a3d;
+    --todo: #36283f;
+    --link: #93c5fd;
+    --shadow: 0 10px 30px rgba(0,0,0,0.35);
+  }
+  * { box-sizing: border-box; }
+  html, body { background: var(--bg); color: var(--text-1); margin: 0;
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--link); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 28px 24px 80px; }
+  header { display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+  h1 { font-size: 24px; margin: 0; letter-spacing: -0.01em; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--text-3); margin: 28px 0 12px; font-weight: 600; }
+  .sub { color: var(--text-2); margin: 6px 0 0; }
+
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text-1); cursor: pointer;
+    font-weight: 500; font-size: 13px;
+    transition: transform .08s ease, background .15s ease, border-color .15s ease;
+  }
+  .btn:hover { background: var(--surface-2); border-color: #2c3c66; }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary { background: linear-gradient(180deg, var(--brand) 0%, var(--brand-2) 100%);
+    border-color: transparent; color: #0b1020; font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.05); }
+  .btn.ghost { background: transparent; }
+
+  /* KPI tiles */
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0,1fr));
+    gap: 12px; }
+  @media (max-width: 880px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+  .tile { background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 16px 16px 14px; box-shadow: var(--shadow); }
+  .tile .label { font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--text-3); }
+  .tile .value { font-size: 28px; font-weight: 700; margin-top: 6px;
+    letter-spacing: -0.02em; }
+  .tile .delta { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+  .tile.ok .value    { color: var(--ok);   }
+  .tile.warn .value  { color: var(--warn); }
+  .tile.err .value   { color: var(--err);  }
+  .tile.brand .value { color: var(--brand); }
+
+  /* Progress bar */
+  .bar { height: 10px; background: var(--surface-2); border-radius: 999px;
+    overflow: hidden; border: 1px solid var(--border); }
+  .bar > span { display: block; height: 100%;
+    background: linear-gradient(90deg, var(--brand) 0%, var(--ok) 100%); }
+  .legend { display: flex; gap: 14px; color: var(--text-3); font-size: 12px;
+    margin-top: 8px; }
+
+  /* Phase timeline */
+  .phases { display: grid; gap: 10px; }
+  .phase { background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px 16px; }
+  .phase header { display: flex; justify-content: space-between;
+    align-items: center; margin: 0 0 6px; }
+  .phase h3 { margin: 0; font-size: 15px; }
+  .phase .meta { font-size: 11px; color: var(--text-3);
+    text-transform: uppercase; letter-spacing: 0.06em; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
+    border: 1px solid transparent; }
+  .pill.done    { background: var(--done);  color: var(--ok);   border-color: var(--done-2); }
+  .pill.active  { background: #1d2a4f;      color: var(--brand); border-color: #2b3f7b; }
+  .pill.todo    { background: var(--todo);  color: #d6a6ff;     border-color: #4a3261; }
+  .phase .body { color: var(--text-2); font-size: 13px; }
+
+  /* Two-col milestone */
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 880px) { .cols { grid-template-columns: 1fr; } }
+  .card { background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow); }
+  .list { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+  .list li { display: flex; gap: 8px; align-items: flex-start;
+    padding: 6px 8px; border-radius: 8px; }
+  .list li:hover { background: var(--surface-2); }
+  .list .check { width: 16px; height: 16px; flex: 0 0 16px; border-radius: 4px;
+    margin-top: 1px; display: inline-flex; align-items: center;
+    justify-content: center; font-size: 11px; line-height: 1; }
+  .list .check.done { background: var(--done-2); color: #d1fbe2; }
+  .list .check.todo { background: #3b2a4d; color: #e6caff;
+    border: 1px dashed #6b4f8a; }
+  .list small { color: var(--text-3); }
+
+  /* End-point card */
+  .endpoint {
+    background: linear-gradient(180deg, #142447 0%, #0e1a36 100%);
+    border: 1px solid #2b3f7b; border-radius: 14px;
+    padding: 18px 20px; box-shadow: var(--shadow);
+  }
+  .endpoint h3 { margin: 0 0 4px; color: var(--brand); font-size: 14px;
+    text-transform: uppercase; letter-spacing: 0.08em; }
+  .endpoint p  { margin: 6px 0; color: var(--text-1); }
+
+  /* Modal */
+  dialog {
+    background: var(--surface); color: var(--text-1);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 22px 24px; width: min(540px, 92vw); box-shadow: var(--shadow);
+  }
+  dialog::backdrop { background: rgba(7,12,28,0.7); backdrop-filter: blur(2px); }
+  dialog h3 { margin: 0 0 6px; font-size: 16px; }
+  dialog code { background: #0b1330; padding: 6px 10px; border-radius: 8px;
+    border: 1px solid var(--border); font-size: 12.5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    display: block; margin: 10px 0; white-space: pre-wrap; word-break: break-all; }
+  dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+
+  footer { color: var(--text-3); font-size: 12px; margin-top: 28px;
+    border-top: 1px solid var(--border); padding-top: 14px; }
+
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <h1>Smart Attendance System — Dev Dashboard</h1>
+      <p class="sub" id="sub">v3.3.1 shipped · <span style="color:var(--ok)">●</span> Logo + API index fixes · use <code class="mono">.\run.ps1 restart</code> after pulling new code.</p>
+    </div>
+    <div class="actions">
+      <a class="btn ghost" href="https://github.com/ai19812024/attendance-system" target="_blank" rel="noopener">
+        ↗ Open repo
+      </a>
+      <button class="btn" id="copyCmd">Copy push command</button>
+      <button class="btn primary" id="pushBtn">⤴ Push to GitHub</button>
+    </div>
+  </header>
+
+  <!-- KPI tiles -->
+  <div class="tiles">
+    <div class="tile ok">
+      <div class="label">Tasks complete</div>
+      <div class="value" id="kpi-done">170</div>
+      <div class="delta">of <span id="kpi-total">173</span> tracked</div>
+    </div>
+    <div class="tile brand">
+      <div class="label">Phases shipped</div>
+      <div class="value">16 / 17</div>
+      <div class="delta">v1.0 → v3.3</div>
+    </div>
+    <div class="tile warn">
+      <div class="label">Uncommitted files</div>
+      <div class="value" id="kpi-uncommit">22</div>
+      <div class="delta">on <span class="mono">main</span></div>
+    </div>
+    <div class="tile">
+      <div class="label">Backend modules</div>
+      <div class="value">12</div>
+      <div class="delta">~5,952 LOC python</div>
+    </div>
+  </div>
+
+  <h2>Overall progress</h2>
+  <div class="bar"><span id="bar" style="width:95%"></span></div>
+  <div class="legend">
+    <span>● shipped: backend + v2.6 offline scanner</span>
+    <span>● remaining: prod hardening + scheduled WhatsApp</span>
+  </div>
+
+  <h2>Phase timeline</h2>
+  <div class="phases" id="phases"></div>
+
+  <h2>Milestones</h2>
+  <div class="cols">
+    <div class="card">
+      <strong>✓ Achieved</strong>
+      <ul class="list" id="done"></ul>
+    </div>
+    <div class="card">
+      <strong>○ Remaining</strong>
+      <ul class="list" id="todo"></ul>
+    </div>
+  </div>
+
+  <h2>Run the attendance system</h2>
+  <div class="card">
+    <strong>One command (recommended)</strong>
+    <p style="color:var(--text-2); margin:6px 0 0;">
+      Creates <span class="mono">.venv/</span>, installs deps, boots Flask + Next.js,
+      waits for both to respond, prints the URL.
+    </p>
+
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:14px;">
+      <div>
+        <small style="color:var(--brand); font-weight:600;">Windows (PowerShell)</small>
+        <pre style="background:#0b1330; border:1px solid var(--border); border-radius:8px;
+          padding:10px 12px; margin:6px 0 4px; font-size:12.5px; overflow:auto;"><code class="mono">.\run.ps1</code></pre>
+        <p style="color:var(--text-3); font-size:12px; margin:6px 0 0;">
+          Or double-click <span class="mono">run.cmd</span> in Explorer (auto-bypasses execution policy).
+        </p>
+      </div>
+      <div>
+        <small style="color:var(--brand); font-weight:600;">macOS / Linux (bash)</small>
+        <pre style="background:#0b1330; border:1px solid var(--border); border-radius:8px;
+          padding:10px 12px; margin:6px 0 4px; font-size:12.5px; overflow:auto;"><code class="mono">bash run.sh</code></pre>
+        <p style="color:var(--text-3); font-size:12px; margin:6px 0 0;">
+          Or <span class="mono">./run.sh</span> after <span class="mono">chmod +x run.sh</span>.
+        </p>
+      </div>
+    </div>
+
+    <p style="color:var(--text-3); font-size:12px; margin:14px 0 0;">
+      Then open <a href="http://127.0.0.1:3000" target="_blank">http://127.0.0.1:3000</a> —
+      login <span class="mono">admin@school.local</span> / <span class="mono">change-me</span>.
+    </p>
+
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:14px;">
+      <div>
+        <small style="color:var(--text-3)">Backend only</small>
+        <pre style="background:#0b1330; border:1px solid var(--border); border-radius:8px;
+          padding:8px 10px; margin:4px 0; font-size:12px;"><code class="mono">.\run.ps1 backend     # Windows
+bash run.sh backend   # macOS / Linux</code></pre>
+      </div>
+      <div>
+        <small style="color:var(--text-3)">Frontend only</small>
+        <pre style="background:#0b1330; border:1px solid var(--border); border-radius:8px;
+          padding:8px 10px; margin:4px 0; font-size:12px;"><code class="mono">.\run.ps1 frontend
+bash run.sh frontend</code></pre>
+      </div>
+      <div>
+        <small style="color:var(--text-3)">Stop everything</small>
+        <pre style="background:#0b1330; border:1px solid var(--border); border-radius:8px;
+          padding:8px 10px; margin:4px 0; font-size:12px;"><code class="mono">.\run.ps1 stop
+bash run.sh stop</code></pre>
+      </div>
+      <div>
+        <small style="color:var(--text-3)">Health probe</small>
+        <pre style="background:#0b1330; border:1px solid var(--border); border-radius:8px;
+          padding:8px 10px; margin:4px 0; font-size:12px;"><code class="mono">.\run.ps1 health
+bash run.sh health</code></pre>
+      </div>
+    </div>
+  </div>
+
+  <h2>End point — definition of done</h2>
+  <div class="endpoint">
+    <h3>v3.0 Production release</h3>
+    <p><strong>Backend:</strong> Flask under gunicorn + nginx, HTTPS via Let's Encrypt,
+       daily Excel snapshot backup, structured request log, Sentry-equivalent error reporting.</p>
+    <p><strong>Frontend:</strong> Next.js 14 build deployed (Vercel / on-prem), parent PWA installable,
+       offline scan queue tested with 50+ entries replayed cleanly.</p>
+    <p><strong>Security:</strong> 2FA for admin, permanent WhatsApp Cloud token,
+       rate limiter on auth + scan endpoints, CSP headers, dependency audit clean.</p>
+    <p><strong>Ops:</strong> Push-to-deploy from <span class="mono">main</span>,
+       automatic migrations, smoke-test on boot, monitoring + alert hooks.</p>
+  </div>
+
+  <footer>
+    Generated <span id="now"></span> · regenerate with
+    <span class="mono">/project-dashboard</span> ·
+    push helper: <span class="mono">.dashboard/push-to-github.sh</span>
+  </footer>
+</div>
+
+<!-- GitHub push modal ----------------------------------------------- -->
+<dialog id="pushModal">
+  <h3>Push to GitHub</h3>
+  <p style="color:var(--text-2); margin:6px 0 0;">
+    Run from the project root. Helper stages tracked + new files,
+    refuses to commit anything that looks like a secret, and pushes the current branch.
+  </p>
+  <code id="pushCmd">bash .dashboard/push-to-github.sh "Dashboard snapshot"</code>
+  <p style="color:var(--text-3); font-size:12px; margin:6px 0 0;">
+    To set a custom message: <span class="mono">bash .dashboard/push-to-github.sh "your message"</span><br/>
+    Force-with-lease (rare): <span class="mono">PUSH_FORCE=1 bash .dashboard/push-to-github.sh</span>
+  </p>
+  <div class="row">
+    <button class="btn ghost" id="modalClose">Close</button>
+    <button class="btn primary" id="modalCopy">Copy command</button>
+  </div>
+</dialog>
+
+<script>
+  // -- Phase data ---------------------------------------------------------
+  const phases = [
+    { v: "v1.0", t: "Student mgmt + Excel DB",        state: "done"   },
+    { v: "v1.5", t: "QR generation + ID cards",       state: "done"   },
+    { v: "v2.0", t: "Attendance scanning + dedup",    state: "done"   },
+    { v: "v2.2", t: "Auth + role gating",             state: "done"   },
+    { v: "v2.3", t: "Absences workflow",              state: "done"   },
+    { v: "v2.4", t: "React Query cache layer",        state: "done"   },
+    { v: "v2.5", t: "Parent PWA + leave requests",    state: "done"   },
+    { v: "v2.6", t: "Offline scan queue (IndexedDB)", state: "done"   },
+    { v: "v2.7", t: "Zero-config launcher + health check", state: "done" },
+    { v: "v2.8", t: "Next.js UI parity: students, reports, settings", state: "done" },
+    { v: "v2.9", t: "Users page + /api/v1/users CRUD",      state: "done" },
+    { v: "v3.0", t: "Login rate limiter + manage.py CLI + backups", state: "done" },
+    { v: "v3.1", t: "De-brand + packaging (build.ps1, Inno Setup, SECURITY.md)", state: "done" },
+    { v: "v3.2", t: "UI overhaul: aurora hero, glass topbar, gradient brand, refined typography", state: "done" },
+    { v: "v3.3", t: "Custom logo + extension architecture (upgrade.ps1, EXTENSIONS.md)", state: "done" },
+    { v: "v3.4", t: "Scheduled WhatsApp + templates", state: "active" },
+    { v: "v3.5", t: "Production deploy + monitoring", state: "todo"   },
+  ];
+
+  const done = [
+    "Flask backend — 12 modules, ~5.9k LOC",
+    "Excel store with auto-migration + multi-year",
+    "QR scanner: camera (zxing-wasm) + USB fallback",
+    "Auth (PBKDF2-SHA256, 200k iters) + 4-role gating",
+    "Absences + leave-request flow",
+    "React Query cache layer (v2.4)",
+    "Parent PWA: manifest, SW, install banner",
+    "IndexedDB offline scan queue + auto-drain",
+    "WhatsApp Cloud API integration (Phase 4b)",
+    "CSRF on every state-changing endpoint",
+    "Birthday card PNG renderer + bundle ZIP",
+    "v2.7 — bash run.sh one-shot launcher",
+    "v2.7 — health-check.py CI-friendly probe",
+    "v2.7 — run.ps1 + run.cmd for Windows (UTF-8 BOM)",
+    "v2.8 — Students list + detail (live API)",
+    "v2.8 — Reports: attendance log + birthdays + .xlsx export",
+    "v2.8 — Settings: year switch + change password",
+    "v2.8 — Classes / Analytics / ID cards pages",
+    "v2.8 — Flask /api/v1/reports/* JSON endpoints",
+    "v2.9 — Users page: list, add, reset-password, delete",
+    "v2.9 — /api/v1/users CRUD (admin-only, last-admin guard)",
+    "v3.0 — manage.py CLI: status/backup/clear-students/factory-reset",
+    "v3.0 — Login rate limiter (8/min sliding window, 429 + Retry-After)",
+    "v3.0 — Auto-backup before every destructive manage.py op",
+    "v3.1 — Removed Maple Hill / Ms. Patel sample branding",
+    "v3.1 — Live school name from Excel Settings + set-school CLI",
+    "v3.1 — build.ps1: PyInstaller + Next.js standalone bundling",
+    "v3.1 — installer/setup.iss: signed Inno Setup installer",
+    "v3.1 — SECURITY.md: hardening + signing + reverse-proxy guide",
+    "v3.2 — Aurora hero panel + glass topbar + brand gradient sidebar",
+    "v3.2 — StatCard refresh: gradient ring, sparkline fill, KPI typography",
+    "v3.2 — Premium login split-panel with brand canvas",
+    "v3.2 — Refined Card/Button/Badge with inset rings + hover lift",
+    "v3.2 — Reduced-motion + WCAG focus rings preserved",
+    "v3.3 — Custom logo upload (PNG/JPG/SVG/WebP, 4MB cap, atomic write)",
+    "v3.3 — &lt;BrandMark/&gt; component with letter-mark fallback",
+    "v3.3 — /api/v1/branding/logo (GET public, POST/DELETE admin)",
+    "v3.3 — manage.py set-logo / clear-logo CLI",
+    "v3.3 — upgrade.ps1 — snapshot, swap, health-check, auto-rollback",
+    "v3.3 — EXTENSIONS.md — module contract + compatibility promises",
+    "v3.3.1 — GET /api/v1/ index lists every endpoint (no more 404)",
+    "v3.3.1 — run.ps1 restart subcommand (stop + boot + cache hint)",
+    "v3.3.1 — BrandMark cache-busts per mount (post-upload sees fresh logo)",
+    "v3.3.1 — Settings probes after upload, surfaces 'restart backend' if stale",
+    "Repaired truncated users.json (admin + teacher kept)",
+    "tsconfig excludes node_modules.stale — typecheck clean",
+  ];
+
+  const todo = [
+    "Scheduled monthly WhatsApp send (cron)",
+    "WhatsApp message template approval (Meta)",
+    "Attach birthday card image to WA message",
+    "Admin 2FA (TOTP)",
+    "Rate limiter on /api/v1/auth + /scan",
+    "SMS fallback if WhatsApp fails",
+    "Dark mode UI + multi-language",
+    "Permanent API token rotation",
+    "HTTPS + Let's Encrypt automation",
+    "Daily Excel backup + retention",
+    "Sentry-style error reporting",
+    "Production monitoring + alerts",
+  ];
+
+  // -- Render -------------------------------------------------------------
+  const phasesEl = document.getElementById("phases");
+  for (const p of phases) {
+    const stateLabel = { done: "Shipped", active: "In progress", todo: "Pending" }[p.state];
+    const el = document.createElement("div");
+    el.className = "phase";
+    el.innerHTML = `
+      <header>
+        <h3><span class="mono" style="color:var(--text-3); margin-right:8px">${p.v}</span>${p.t}</h3>
+        <span class="pill ${p.state}">${stateLabel}</span>
+      </header>`;
+    phasesEl.appendChild(el);
+  }
+
+  function renderList(id, items, state) {
+    const ul = document.getElementById(id);
+    for (const t of items) {
+      const li = document.createElement("li");
+      const sym = state === "done" ? "✓" : "○";
+      li.innerHTML = `<span class="check ${state}">${sym}</span><span>${t}</span>`;
+      ul.appendChild(li);
+    }
+  }
+  renderList("done", done, "done");
+  renderList("todo", todo, "todo");
+
+  document.getElementById("now").textContent = new Date().toLocaleString();
+
+  // -- GitHub button ------------------------------------------------------
+  const modal = document.getElementById("pushModal");
+  const cmd   = document.getElementById("pushCmd").textContent;
+
+  document.getElementById("pushBtn").addEventListener("click", () => modal.showModal());
+  document.getElementById("modalClose").addEventListener("click", () => modal.close());
+
+  async function copyCmd() {
+    try {
+      await navigator.clipboard.writeText(cmd);
+      flash("Copied. Paste in your terminal at the project root.");
+    } catch {
+      flash("Couldn't access clipboard — select the command manually.");
+    }
+  }
+  document.getElementById("copyCmd").addEventListener("click", copyCmd);
+  document.getElementById("modalCopy").addEventListener("click", copyCmd);
+
+  function flash(msg) {
+    const el = document.getElementById("sub");
+    const prev = el.innerHTML;
+    el.innerHTML = `<span style="color:var(--ok)">${msg}</span>`;
+    setTimeout(() => { el.innerHTML = prev; }, 3500);
+  }
+</script>
+</body>
+</html>
